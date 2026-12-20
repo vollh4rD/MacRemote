@@ -125,3 +125,7 @@ Don't use `tailscale funnel`. That would put the page on the public internet.
 | `POST /api/click {pid, wid, x, y, button, count}` | Click at window-relative 0–1 coordinates |
 | `POST /api/scroll {pid, wid, x, y, dx, dy}` | Scroll |
 | `POST /api/focus {pid, wid}` | Bring a window to the front |
+
+## License
+
+[MIT](LICENSE)
