@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MacRemote">
+<meta name="theme-color" content="#121317">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>MacRemote</title>
+<style>
+:root {
+  --bg: #f2f2f7; --panel: #fff; --text: #111114; --muted: #6c6c74; --line: rgba(0,0,0,.09);
+  --accent: #0a7cff; --key: #e4e4ea; --danger: #e5484d; --warn: #f5a524; --ok: #2fbf71;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121317; --panel: #1c1d22; --text: #f2f2f5; --muted: #8d8d96; --line: rgba(255,255,255,.08); --key: #2b2c33; }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; overscroll-behavior: none;
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+button:disabled { opacity: .5; }
+[hidden] { display: none !important; }
+
+#app { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+
+header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 48px; padding: 0 12px 0 8px;
+  border-radius: 14px; background: var(--panel); border: 1px solid var(--line); text-align: left; }
+.pick img { width: 30px; height: 30px; flex: none; }
+.names { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.names .app { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.names .win { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.dot { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--danger); }
+.icon-btn { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none;
+  background: var(--panel); border: 1px solid var(--line); }
+.icon-btn svg { width: 21px; height: 21px; }
+.icon-btn[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; }
+
+#banner { margin: 0 10px 8px; padding: 9px 12px; border-radius: 12px; font-size: 14px;
+  background: color-mix(in srgb, var(--warn) 20%, var(--panel)); }
+
+#view { position: relative; flex: 1; min-height: 0; margin: 0 10px; border-radius: 14px; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--line); touch-action: none; }
+#frame { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; display: block;
+  transform-origin: 0 0; will-change: transform;
+  pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.icon-btn.mode-btn { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 12px 0 10px;
+  font-size: 14px; font-weight: 600; }
+.icon-btn.mode-btn svg { width: 19px; height: 19px; }
+#placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center;
+  color: var(--muted); font-size: 15px; white-space: pre-line; }
+.tapfx { position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none;
+  border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent);
+  animation: tap .45s ease-out forwards; z-index: 5; }
+@keyframes tap { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+/* Bottom dock: special keys + text box. Sits right above the iPhone keyboard when it's open. */
+#dock { flex: none; margin-top: 8px; background: var(--panel); border-top: 1px solid var(--line);
+  padding: 0 0 env(safe-area-inset-bottom); }
+#app.kb #dock { padding-bottom: 0; }
+#keys { display: flex; gap: 6px; overflow-x: auto; padding: 7px 8px 0; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+#keys::-webkit-scrollbar { display: none; }
+#keys button { flex: none; min-width: 42px; height: 34px; padding: 0 10px; border-radius: 8px; background: var(--key);
+  font-size: 15px; font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+#keys button.pressed { background: var(--accent); color: #fff; }
+
+#composer { display: flex; align-items: flex-end; gap: 6px; padding: 7px 8px 8px; }
+#text { flex: 1; min-width: 0; min-height: 40px; resize: none; border: 1px solid var(--line); border-radius: 20px;
+  padding: 9px 14px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.35;
+  max-height: 140px; outline: none; }
+#text:focus { border-color: var(--accent); }
+.round { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  transition: transform .1s, background .2s, opacity .2s; }
+.round svg { width: 20px; height: 20px; }
+.round.pressed { transform: scale(.9); }
+.round.primary { background: var(--accent); color: #fff; }
+.round.secondary { background: var(--key); color: var(--text); }
+.round:disabled { opacity: .35; }
+.round.busy svg { opacity: 0; }
+.round.busy::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; border: 2.5px solid currentColor;
+  border-right-color: transparent; animation: spin .7s linear infinite; }
+.round.done { background: var(--ok); color: #fff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn { height: 40px; padding: 0 15px; border-radius: 20px; font-weight: 600; flex: none; }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.secondary { background: var(--key); }
+
+.sheet { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: flex-end;
+  background: rgba(0,0,0,.4); }
+.sheet .panel { background: var(--bg); border-radius: 18px 18px 0 0; max-height: 88%; display: flex; flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom); }
+.sheet .head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 8px; }
+.sheet h2 { font-size: 18px; margin: 0; flex: 1; }
+.sheet .close { color: var(--accent); font-weight: 600; padding: 6px 4px; }
+.sheet .body { overflow-y: auto; padding: 4px 12px 18px; -webkit-overflow-scrolling: touch; }
+.search { width: 100%; height: 40px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--text); padding: 0 12px; font: inherit; font-size: 16px; outline: none; margin-bottom: 4px; }
+.card { background: var(--panel); border-radius: 14px; margin-top: 8px; overflow: hidden; }
+.app-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; }
+.app-row img { width: 34px; height: 34px; flex: none; }
+.app-row.current .app::after { content: "  •  current"; color: var(--accent); font-weight: 500; font-size: 13px; }
+.win-row { display: block; width: 100%; text-align: left; padding: 10px 12px 10px 58px; border-top: 1px solid var(--line);
+  font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-row .dim { color: var(--muted); }
+.empty { color: var(--muted); text-align: center; padding: 28px 12px; }
+
+.setting { background: var(--panel); border-radius: 14px; padding: 12px; margin-top: 10px; }
+.setting .label { font-weight: 600; }
+.setting .hint { font-size: 13px; color: var(--muted); margin: 2px 0 10px; }
+.seg { display: flex; background: var(--key); border-radius: 10px; padding: 2px; }
+.seg button { flex: 1; padding: 7px 8px; border-radius: 8px; font-size: 14.5px; }
+.seg button.on { background: var(--panel); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.facts { font-size: 14px; line-height: 1.6; }
+.facts .bad { color: var(--danger); } .facts .good { color: var(--ok); }
+.link-btn { color: var(--danger); font-weight: 600; padding: 12px; width: 100%; }
+
+#login { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; align-items: center; justify-content: center;
+  padding: 24px; }
+#login .box { width: 100%; max-width: 380px; }
+#login h1 { font-size: 26px; margin: 0 0 8px; }
+#login p { color: var(--muted); margin: 0 0 18px; }
+#login input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--text); padding: 0 14px; font: 16px ui-monospace, "SF Mono", Menlo, monospace; outline: none; }
+#login input:focus { border-color: var(--accent); }
+#login .btn { width: 100%; margin-top: 12px; height: 48px; border-radius: 12px; }
+#loginError { color: var(--danger); font-size: 14px; margin-top: 10px; min-height: 1.2em; }
+
+#toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%);
+  background: rgba(28,28,32,.94); color: #fff; padding: 9px 14px; border-radius: 12px; font-size: 14px; max-width: 90%;
+  text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 40; }
+#toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="pick" id="pickBtn" aria-label="Choose the app to control">
+      <img id="pickIcon" alt="" hidden>
+      <span class="names"><span class="app" id="pickName">Choose an app</span><span class="win" id="pickWin">Tap to pick what to control</span></span>
+      <span class="dot" id="dot" title="Connection"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <button class="icon-btn mode-btn" id="modeBtn" aria-label="View mode"></button>
+    <button class="icon-btn" id="settingsBtn" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+    </button>
+  </header>
+  <div id="banner" hidden></div>
+  <main id="view">
+    <img id="frame" alt="Live view of the selected Mac window">
+    <div id="placeholder"></div>
+  </main>
+  <div id="dock">
+    <div id="keys" role="toolbar" aria-label="Special keys"></div>
+    <form id="composer" autocomplete="off">
+      <textarea id="text" rows="1" placeholder="Type for the Mac app…" enterkeyhint="send" autocapitalize="sentences" spellcheck="true"></textarea>
+      <button type="button" class="round secondary" id="insertBtn" title="Insert (without Return)" aria-label="Insert the text without pressing Return">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5M5 19.5h14"/></svg>
+      </button>
+      <button type="button" class="round primary" id="sendBtn" title="Send (text + Return)" aria-label="Send"></button>
+    </form>
+  </div>
+</div>
+
+<div class="sheet" id="picker" hidden>
+  <div class="panel">
+    <div class="head"><h2>Control which app?</h2><button class="close" data-close>Done</button></div>
+    <div class="body">
+      <input class="search" id="pickerSearch" type="search" placeholder="Search apps and windows" autocapitalize="off" autocorrect="off">
+      <div id="pickerList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="panel">
+    <div class="head"><h2>Settings</h2><button class="close" data-close>Done</button></div>
+    <div class="body">
+      <div id="settingsList"></div>
+      <div class="setting facts" id="facts"></div>
+      <button class="link-btn" id="forgetBtn">Forget access key on this phone</button>
+    </div>
+  </div>
+</div>
+
+<div id="login" hidden>
+  <form class="box" id="loginForm">
+    <h1>Connect to your Mac</h1>
+    <p>On your Mac, click the MacRemote icon in the menu bar and choose <b>Copy Access Key</b>. Then paste it here.</p>
+    <input id="keyInput" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+    <button class="btn primary" type="submit">Connect</button>
+    <div id="loginError"></div>
+  </form>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('macremote.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem('macremote.' + k, JSON.stringify(v)); },
+  del(k) { localStorage.removeItem('macremote.' + k); },
+};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+const state = {
+  key: store.get('key', ''),
+  target: store.get('target', null), // { pid, wid, name, bundleId, title }
+  // followWidth: how many Mac points wide the cursor view is (0 = fit the text field automatically)
+  settings: Object.assign({ mode: 'paste', returnSends: true, live: true, saver: false, followWidth: 0 }, store.get('settings', {})),
+  viewMode: store.get('viewMode', 'follow'), // 'follow' (around the text cursor) | 'whole' | 'free' (pinched)
+  freeRegion: null,
+  status: null,
+  apps: null,
+};
+if (!['follow', 'whole'].includes(state.viewMode)) state.viewMode = 'follow';
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+// Pairing link: http(s)://host/#k=KEY. The #fragment never leaves the phone.
+{
+  const m = location.hash.match(/[#&]k=([^&]+)/);
+  if (m) { state.key = decodeURIComponent(m[1]).trim(); store.set('key', state.key); }
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+
+// ---------- networking ----------
+class HttpError extends Error { constructor(message, status) { super(message); this.status = status; } }
+
+async function api(path, body, { raw = false, timeout = 15000 } = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  let res;
+  try {
+    res = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: Object.assign({ 'X-Key': state.key }, body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+      signal: ctl.signal,
+    });
+  } catch {
+    setConn(false);
+    throw new HttpError("Can't reach your Mac.", 0);
+  } finally { clearTimeout(timer); }
+  setConn(true);
+  if (res.status === 401) { showLogin('That access key was not accepted.'); throw new HttpError('Not connected', 401); }
+  if (!res.ok) {
+    let msg = 'Error ' + res.status;
+    try { msg = (await res.json()).error || msg; } catch {}
+    throw new HttpError(msg, res.status);
+  }
+  return raw ? res : res.json();
+}
+
+function setConn(ok) { const d = $('#dot'); d.classList.toggle('ok', ok); d.classList.toggle('bad', !ok); }
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// Send an input action to the current target. If its window vanished, re-find it, but only retry
+// automatically when we found the same window again (so text never lands somewhere unexpected).
+async function act(path, body, retry = true) {
+  if (!state.target) { openPicker(); throw new HttpError('Pick an app first.', 400); }
+  try {
+    return await api(path, Object.assign({ pid: state.target.pid, wid: state.target.wid }, body));
+  } catch (e) {
+    if (e.status === 404 && retry) {
+      const same = await relocateTarget();
+      if (same) return act(path, body, false);
+      throw new HttpError('That window changed. Check the view and try again.', 404);
+    }
+    throw e;
+  }
+}
+
+// ---------- layout ----------
+function fit() {
+  const vv = window.visualViewport, app = $('#app');
+  if (!vv) return;
+  app.style.height = vv.height + 'px';
+  app.style.top = vv.offsetTop + 'px';
+  app.classList.toggle('kb', window.innerHeight - vv.height > 120);
+}
+window.visualViewport?.addEventListener('resize', fit);
+window.visualViewport?.addEventListener('scroll', fit);
+
+function autosize() {
+  const ta = $('#text');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight + 2, 150) + 'px';
+}
+
+// ---------- target / header ----------
+const iconCache = new Map();
+function iconFor(pid, bundleId) {
+  const k = bundleId || 'pid' + pid;
+  if (!iconCache.has(k)) {
+    iconCache.set(k, api('/api/icon?pid=' + pid, null, { raw: true })
+      .then((r) => r.blob()).then((b) => URL.createObjectURL(b))
+      .catch(() => { iconCache.delete(k); return null; }));
+  }
+  return iconCache.get(k);
+}
+
+function renderTarget() {
+  const t = state.target, img = $('#pickIcon');
+  $('#pickName').textContent = t ? t.name : 'Choose an app';
+  $('#pickWin').textContent = t ? (t.title || 'Window') : 'Tap to pick what to control';
+  img.hidden = true;
+  if (t) iconFor(t.pid, t.bundleId).then((u) => { if (u && state.target === t) { img.src = u; img.hidden = false; } });
+  $('#text').placeholder = t ? `Type for ${t.name}…` : 'Type for the Mac app…';
+  renderPlaceholder();
+}
+
+function setTarget(app, win, { focus = true } = {}) {
+  if (!app) { state.target = null; store.del('target'); }
+  else {
+    state.target = { pid: app.pid, wid: win.id, name: app.name, bundleId: app.bundleId, title: win.title || '' };
+    store.set('target', state.target);
+  }
+  hideSheets();
+  frameShown = false; frameErr = '';
+  $('#frame').removeAttribute('src');
+  $('#frame').style.transform = '';
+  shown = { region: FULL, win: null }; pendingRegion = null; state.freeRegion = null;
+  if (state.viewMode === 'free') { state.viewMode = 'follow'; renderMode(); }
+  renderTarget();
+  if (state.target && focus) api('/api/focus', { pid: state.target.pid, wid: state.target.wid }).catch((e) => toast(e.message));
+  kick();
+}
+
+// Returns true if the very same window was found again (e.g. the app relaunched with the same title).
+async function relocateTarget() {
+  const t = state.target;
+  if (!t) return false;
+  try {
+    const { apps } = await api('/api/apps');
+    const app = apps.find((a) => t.bundleId && a.bundleId === t.bundleId) || apps.find((a) => a.pid === t.pid);
+    if (app && app.windows.length) {
+      const same = app.windows.find((w) => w.title && w.title === t.title);
+      setTarget(app, same || app.windows[0], { focus: false });
+      if (!same) toast(`Switched to another ${app.name} window.`);
+      return !!same;
+    }
+  } catch { return false; }
+  setTarget(null);
+  toast(`${t.name}'s window is gone. Pick an app.`);
+  return false;
+}
+
+// ---------- live view ----------
+// The Mac sends a crop of the window. `shown.region` is the part of the window (0..1) the visible frame covers.
+const FULL = { x: 0, y: 0, w: 1, h: 1 };
+let inflight = false, timer = null, boostUntil = 0, frameUrl = null, frameShown = false, frameErr = '';
+let shown = { region: FULL, win: null };
+let pendingRegion = null; // after a pinch: the region the (transformed) frame now stands for, until a new frame lands
+let pinch = null;
+
+// Size the frame to fill the view (scaling small crops up too), centred.
+function layoutFrame() {
+  const img = $('#frame');
+  if (!img.naturalWidth || !img.naturalHeight) return;
+  const s = Math.min(view.clientWidth / img.naturalWidth, view.clientHeight / img.naturalHeight);
+  img.style.width = Math.floor(img.naturalWidth * s) + 'px';
+  img.style.height = Math.floor(img.naturalHeight * s) + 'px';
+}
+function canView() { return !!state.target && state.settings.live && !document.hidden && $('#login').hidden && !pinch; }
+function parseRegion(h) {
+  const p = (h || '').split(',').map(Number);
+  return p.length === 4 && p.every(Number.isFinite) ? { x: p[0], y: p[1], w: p[2], h: p[3] } : FULL;
+}
+function parseWin(h) {
+  const p = (h || '').split(',').map(Number);
+  return p.length === 2 && p.every((n) => n > 0) ? { w: p[0], h: p[1] } : null;
+}
+function nextDelay() {
+  if (frameErr) return 5000;
+  if (Date.now() < boostUntil) return 120;
+  return state.settings.saver ? 2000 : 700;
+}
+function schedule(ms) { clearTimeout(timer); timer = setTimeout(tick, ms); }
+function kick(ms = 2500) { boostUntil = Date.now() + ms; if (!inflight) schedule(30); }
+
+async function tick() {
+  timer = null;
+  if (inflight || !canView()) { renderPlaceholder(); return; }
+  inflight = true;
+  const t = state.target;
+  try {
+    const box = $('#view').getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3) * (state.settings.saver ? 0.55 : 1);
+    const maxw = Math.max(100, Math.round(box.width * dpr)), maxh = Math.max(100, Math.round(box.height * dpr));
+    const q = state.settings.saver ? 0.5 : 0.72;
+    let url = `/api/frame?wid=${t.wid}&maxw=${maxw}&maxh=${maxh}&q=${q}`;
+    if (state.viewMode === 'follow') url += `&follow=1&fw=${Math.round(state.settings.followWidth || 0)}`;
+    else if (state.viewMode === 'free' && state.freeRegion) {
+      const r = state.freeRegion;
+      url += `&rx=${r.x.toFixed(5)}&ry=${r.y.toFixed(5)}&rw=${r.w.toFixed(5)}&rh=${r.h.toFixed(5)}`;
+    }
+    const res = await api(url, null, { raw: true });
+    const region = parseRegion(res.headers.get('X-Region')), win = parseWin(res.headers.get('X-Window'));
+    const blob = await res.blob();
+    if (state.target === t && !pinch) {
+      const objectUrl = URL.createObjectURL(blob);
+      const img = $('#frame');
+      await new Promise((done) => { img.onload = img.onerror = done; img.src = objectUrl; });
+      layoutFrame();
+      img.style.transform = '';
+      shown = { region, win }; pendingRegion = null;
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = objectUrl; frameErr = '';
+      if (!frameShown) { frameShown = true; maybeHint(); }
+    }
+  } catch (e) {
+    if (e.status === 404 && state.target === t) await relocateTarget();
+    else if (e.status === 403) { frameErr = e.message; frameShown = false; }
+    else if (e.status && e.status !== 401) frameErr = '';
+  } finally { inflight = false; }
+  renderPlaceholder();
+  if (canView()) schedule(nextDelay());
+}
+
+function renderPlaceholder() {
+  let msg = '';
+  if (!state.target) msg = 'Pick an app to control.\nTap the bar at the top.';
+  else if (!state.settings.live) msg = `Live view is off.\nWhat you type goes to ${state.target.name}.`;
+  else if (frameErr) msg = `${frameErr}\nTyping still works.`;
+  else if (!frameShown) msg = 'Loading…';
+  const ph = $('#placeholder');
+  ph.textContent = msg; ph.hidden = !msg;
+  $('#frame').hidden = !frameShown || !state.settings.live || !state.target;
+}
+
+// ---------- view modes ----------
+const ICONS = {
+  follow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M12 8v8M10 8h4M10 16h4"/></svg>',
+  whole: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg>',
+  free: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.2-4.2M11 8v6M8 11h6"/></svg>',
+};
+const MODES = {
+  follow: { label: 'Cursor', tip: 'Following the text cursor. Pinch to set the zoom.' },
+  whole: { label: 'Window', tip: 'Showing the whole window. Pinch to zoom in.' },
+  free: { label: 'Zoom', tip: '' },
+};
+function renderMode() {
+  const b = $('#modeBtn'), m = MODES[state.viewMode] || MODES.follow;
+  b.innerHTML = ICONS[state.viewMode] || ICONS.follow;
+  b.append(el('span', null, m.label));
+  b.setAttribute('aria-label', `View: ${m.label}. Tap to switch.`);
+}
+function setMode(mode, { quiet = false } = {}) {
+  state.viewMode = mode;
+  if (mode !== 'free') { state.freeRegion = null; store.set('viewMode', mode); }
+  renderMode();
+  if (!quiet && MODES[mode].tip) toast(MODES[mode].tip);
+  kick(0);
+}
+$('#modeBtn').addEventListener('click', () => setMode(state.viewMode === 'follow' ? 'whole' : 'follow'));
+function maybeHint() {
+  if (store.get('hinted', false)) return;
+  store.set('hinted', true);
+  setTimeout(() => toast('Tap to click · drag to scroll · pinch with two fingers to zoom'), 700);
+}
+
+// ---------- taps, long-press, drag-to-scroll, pinch on the live view ----------
+const view = $('#view');
+const pointers = new Map();
+let gesture = null, lastTap = { t: 0, x: 0, y: 0 }, longTimer = null;
+const scrollAcc = { dx: 0, dy: 0, x: 0, y: 0, busy: false };
+
+// The frame's layout box (ignoring any pinch transform) and the window region that box stands for.
+function frameBox() {
+  const img = $('#frame'), v = view.getBoundingClientRect();
+  return { left: v.left + view.clientLeft + img.offsetLeft, top: v.top + view.clientTop + img.offsetTop,
+           width: img.offsetWidth, height: img.offsetHeight };
+}
+function boxRegion() { return pendingRegion || shown.region; }
+
+// Screen point → window coordinates (0..1), via the region the visible frame shows.
+function normalized(cx, cy) {
+  const D = frameBox(), R = boxRegion();
+  if (!D.width || !D.height) return null;
+  const fx = (cx - D.left) / D.width, fy = (cy - D.top) / D.height;
+  if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+  return { nx: R.x + fx * R.w, ny: R.y + fy * R.h, D, R };
+}
+
+function startPinch() {
+  clearTimeout(longTimer); gesture = null;
+  const [a, b] = [...pointers.values()];
+  pinch = { c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)),
+            R0: { ...boxRegion() }, D: frameBox(), R: null };
+}
+function movePinch() {
+  const [a, b] = [...pointers.values()];
+  const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
+  const { R0, D, c0, d0 } = pinch;
+  if (!D.width || !D.height) return;
+  const minW = shown.win ? Math.min(1, 120 / shown.win.w) : 0.05;
+  const w = clamp(R0.w * d0 / d, minW, 1);
+  const h = Math.min(1, R0.h * (w / R0.w));
+  // Keep the window point that started under the fingers under the fingers.
+  const px = R0.x + (c0.x - D.left) / D.width * R0.w, py = R0.y + (c0.y - D.top) / D.height * R0.h;
+  const x = clamp(px - (c.x - D.left) / D.width * w, 0, 1 - w);
+  const y = clamp(py - (c.y - D.top) / D.height * h, 0, 1 - h);
+  pinch.R = { x, y, w, h };
+  $('#frame').style.transform =
+    `translate(${(R0.x - x) / w * D.width}px, ${(R0.y - y) / h * D.height}px) scale(${R0.w / w}, ${R0.h / h})`;
+}
+// Grow a region to the view's shape (so it fills the screen), keeping its centre.
+function fitToView(R, win) {
+  const box = view.getBoundingClientRect(), A = box.width / box.height;
+  let wp = R.w * win.w, hp = R.h * win.h;
+  if (wp / hp > A) hp = wp / A; else wp = hp * A;
+  const w = Math.min(wp, win.w) / win.w, h = Math.min(hp, win.h) / win.h;
+  const cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+  return { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
+}
+function endPinch() {
+  const p = pinch;
+  pinch = null;
+  if (!p || !p.R) { $('#frame').style.transform = ''; kick(0); return; }
+  pendingRegion = p.R;
+  const win = shown.win;
+  if (!win) { kick(0); return; }
+  if (state.viewMode === 'follow') {
+    state.settings.followWidth = Math.round(clamp(p.R.w * win.w, 120, win.w));
+    store.set('settings', state.settings);
+    kick(0);
+    return;
+  }
+  const r = fitToView(p.R, win);
+  if (r.w > 0.98 && r.h > 0.98) { setMode('whole', { quiet: true }); return; }
+  state.freeRegion = r;
+  setMode('free', { quiet: true });
+}
+
+function tapEffect(x, y) {
+  const fx = el('div', 'tapfx'); fx.style.left = x + 'px'; fx.style.top = y + 'px';
+  document.body.append(fx); setTimeout(() => fx.remove(), 500);
+}
+
+async function click(cx, cy, button, count) {
+  const p = normalized(cx, cy);
+  if (!p) return;
+  tapEffect(cx, cy);
+  try { await act('/api/click', { x: p.nx, y: p.ny, button, count }); kick(); }
+  catch (e) { toast(e.message); }
+}
+
+async function pumpScroll() {
+  if (scrollAcc.busy) return;
+  scrollAcc.busy = true;
+  while (Math.abs(scrollAcc.dx) + Math.abs(scrollAcc.dy) >= 2) {
+    const p = normalized(scrollAcc.x, scrollAcc.y);
+    if (!p) break;
+    // finger movement in screen px → fraction of the whole window
+    const dx = scrollAcc.dx / p.D.width * p.R.w, dy = scrollAcc.dy / p.D.height * p.R.h;
+    scrollAcc.dx = 0; scrollAcc.dy = 0;
+    try { await act('/api/scroll', { x: p.nx, y: p.ny, dx, dy }); }
+    catch (e) { toast(e.message); break; }
+  }
+  scrollAcc.dx = 0; scrollAcc.dy = 0; scrollAcc.busy = false;
+  kick(1500);
+}
+
+view.addEventListener('pointerdown', (e) => {
+  if (!state.target || !frameShown) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { view.setPointerCapture(e.pointerId); } catch {}
+  if (pointers.size === 2) { startPinch(); return; }
+  if (pointers.size > 2 || pinch) return;
+  gesture = { id: e.pointerId, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, long: false };
+  clearTimeout(longTimer);
+  longTimer = setTimeout(() => {
+    if (gesture && !gesture.moved) { gesture.long = true; click(gesture.x0, gesture.y0, 'right', 1); }
+  }, 550);
+});
+view.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch) { if (pointers.size >= 2) movePinch(); return; }
+  const g = gesture;
+  if (!g || e.pointerId !== g.id) return;
+  if (!g.moved && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 10) { g.moved = true; clearTimeout(longTimer); }
+  if (g.moved) {
+    scrollAcc.dx += e.clientX - g.lx; scrollAcc.dy += e.clientY - g.ly;
+    scrollAcc.x = g.x0; scrollAcc.y = g.y0;
+    pumpScroll();
+  }
+  g.lx = e.clientX; g.ly = e.clientY;
+});
+function endGesture(e, cancelled) {
+  const g = gesture;
+  if (!g || e.pointerId !== g.id) return;
+  clearTimeout(longTimer); gesture = null;
+  if (cancelled || g.moved || g.long) return;
+  const now = Date.now();
+  const dbl = now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24;
+  lastTap = dbl ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+  click(e.clientX, e.clientY, 'left', dbl ? 2 : 1);
+}
+function pointerEnd(e, cancelled) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (pinch) { if (pointers.size < 2) endPinch(); return; }
+  endGesture(e, cancelled);
+}
+view.addEventListener('pointerup', (e) => pointerEnd(e, false));
+view.addEventListener('pointercancel', (e) => pointerEnd(e, true));
+view.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------- buttons that don't steal the keyboard ----------
+// Tapping a normal button on iPhone moves focus off the text box and the keyboard drops. These buttons act on
+// touchend and cancel the default, so focus (and the keyboard) stay where they are. Optional hold-to-repeat.
+let lastTouch = 0;
+function onTap(btn, fn, { hold = false } = {}) {
+  let start = null, holdTimer = null, repeatTimer = null, held = false;
+  const stopHold = () => { clearTimeout(holdTimer); clearInterval(repeatTimer); holdTimer = repeatTimer = null; };
+  const begin = (x, y) => {
+    start = { x, y }; held = false; btn.classList.add('pressed');
+    if (hold) holdTimer = setTimeout(() => { held = true; fn(); repeatTimer = setInterval(fn, 90); }, 380);
+  };
+  const move = (x, y) => {
+    if (start && Math.hypot(x - start.x, y - start.y) > 10) { start = null; stopHold(); btn.classList.remove('pressed'); }
+  };
+  const end = () => {
+    stopHold(); btn.classList.remove('pressed');
+    const tapped = start && !held;
+    start = null;
+    if (tapped && !btn.disabled) fn();
+  };
+  const cancel = () => { start = null; stopHold(); btn.classList.remove('pressed'); };
+  btn.addEventListener('touchstart', (e) => { const t = e.touches[0]; begin(t.clientX, t.clientY); }, { passive: true });
+  btn.addEventListener('touchmove', (e) => { const t = e.touches[0]; move(t.clientX, t.clientY); }, { passive: true });
+  btn.addEventListener('touchend', (e) => { lastTouch = Date.now(); if (e.cancelable) e.preventDefault(); end(); });
+  btn.addEventListener('touchcancel', cancel);
+  // Mouse (desktop browsers); ignored right after a touch.
+  btn.addEventListener('mousedown', (e) => { e.preventDefault(); if (Date.now() - lastTouch > 800) begin(e.clientX, e.clientY); });
+  btn.addEventListener('mouseup', () => { if (Date.now() - lastTouch > 800) end(); });
+  btn.addEventListener('mouseleave', cancel);
+  btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+}
+
+// ---------- composer ----------
+const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>';
+const RETURN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5v6a3 3 0 0 1-3 3H6"/><path d="M10 10l-4 4 4 4"/></svg>';
+let sending = false;
+
+// Empty box: Send becomes "press Return" (handy for confirming prompts) and Insert has nothing to do.
+function updateComposer() {
+  const empty = !$('#text').value, send = $('#sendBtn');
+  const icon = empty ? 'return' : 'send';
+  if (send.dataset.icon !== icon) { send.innerHTML = empty ? RETURN_ICON : SEND_ICON; send.dataset.icon = icon; }
+  send.setAttribute('aria-label', empty ? 'Press Return in the app' : 'Send: insert the text and press Return');
+  send.title = empty ? 'Press Return' : 'Send (text + Return)';
+  send.disabled = sending;
+  $('#insertBtn').disabled = sending || empty;
+}
+
+async function sendText(enter) {
+  const ta = $('#text'), text = ta.value;
+  if (sending || (!text && !enter)) return;
+  if (!state.target) { openPicker(); return; }
+  const btn = enter ? $('#sendBtn') : $('#insertBtn');
+  sending = true; updateComposer(); btn.classList.add('busy');
+  try {
+    await act('/api/text', { text, mode: state.settings.mode, enter });
+    // Clear what was sent, but keep anything typed while it was on its way.
+    ta.value = ta.value.startsWith(text) ? ta.value.slice(text.length) : ta.value;
+    autosize();
+    btn.classList.add('done'); setTimeout(() => btn.classList.remove('done'), 600);
+    kick();
+  } catch (e) { toast(e.message); }
+  finally { btn.classList.remove('busy'); sending = false; updateComposer(); }
+}
+
+onTap($('#sendBtn'), () => sendText(true));
+onTap($('#insertBtn'), () => sendText(false));
+$('#composer').addEventListener('submit', (e) => { e.preventDefault(); sendText(true); });
+$('#text').addEventListener('input', () => { autosize(); updateComposer(); });
+$('#text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && state.settings.returnSends) { e.preventDefault(); sendText(true); }
+});
+
+// ---------- special keys ----------
+const KEYS = [
+  { l: '↩', k: 'return' }, { l: 'esc', k: 'escape' }, { l: '⇥', k: 'tab' }, { l: '⌫', k: 'backspace', hold: true },
+  { l: '↑', k: 'up', hold: true }, { l: '↓', k: 'down', hold: true }, { l: '←', k: 'left', hold: true }, { l: '→', k: 'right', hold: true },
+  { l: '⌃C', k: 'c', m: ['ctrl'] }, { l: '⇧↩', k: 'return', m: ['shift'] }, { l: '⌘↩', k: 'return', m: ['cmd'] },
+  { l: '⌘A', k: 'a', m: ['cmd'] }, { l: '⌘Z', k: 'z', m: ['cmd'] }, { l: '⌘C', k: 'c', m: ['cmd'] }, { l: '⌘V', k: 'v', m: ['cmd'] },
+  { l: 'space', k: 'space' }, { l: 'PgUp', k: 'pageup' }, { l: 'PgDn', k: 'pagedown' },
+];
+let keyQueue = 0, keyBusy = false, keyDef = null;
+async function pressKey(def) {
+  if (keyDef && keyDef !== def) keyQueue = 0;
+  keyDef = def; keyQueue++;
+  if (keyBusy) return;
+  keyBusy = true;
+  while (keyQueue > 0) {
+    const n = keyQueue; keyQueue = 0;
+    try { await act('/api/key', { key: def.k, mods: def.m || [], repeat: n }); }
+    catch (e) { toast(e.message); keyQueue = 0; }
+  }
+  keyBusy = false; kick();
+}
+function buildKeys() {
+  const row = $('#keys');
+  for (const def of KEYS) {
+    const b = el('button', null, def.l);
+    b.type = 'button';
+    b.setAttribute('aria-label', (def.m || []).join('+') + (def.m ? '+' : '') + def.k);
+    onTap(b, () => pressKey(def), { hold: !!def.hold });
+    row.append(b);
+  }
+}
+
+// ---------- sheets ----------
+function showSheet(id) { hideSheets(); $(id).hidden = false; }
+function hideSheets() { document.querySelectorAll('.sheet').forEach((s) => (s.hidden = true)); }
+document.querySelectorAll('.sheet').forEach((s) => {
+  s.addEventListener('click', (e) => { if (e.target === s || e.target.hasAttribute('data-close')) hideSheets(); });
+});
+
+async function openPicker() {
+  showSheet('#picker');
+  $('#pickerSearch').value = '';
+  const list = $('#pickerList');
+  list.replaceChildren(el('div', 'empty', 'Loading apps…'));
+  try { state.apps = (await api('/api/apps')).apps; renderApps(); }
+  catch (e) { list.replaceChildren(el('div', 'empty', e.message)); }
+}
+
+function renderApps() {
+  const q = $('#pickerSearch').value.trim().toLowerCase();
+  const list = $('#pickerList');
+  list.replaceChildren();
+  const apps = (state.apps || []).filter((a) => !q || a.name.toLowerCase().includes(q)
+    || a.windows.some((w) => w.title.toLowerCase().includes(q)));
+  if (!apps.length) {
+    list.append(el('div', 'empty', state.apps && state.apps.length ? 'No matches.' : 'No apps with open windows.'));
+    return;
+  }
+  for (const a of apps) {
+    const card = el('div', 'card');
+    const row = el('button', 'app-row');
+    if (state.target && state.target.bundleId === a.bundleId) row.classList.add('current');
+    const img = el('img'); img.alt = '';
+    iconFor(a.pid, a.bundleId).then((u) => { if (u) img.src = u; });
+    const names = el('span', 'names');
+    const sub = a.windows.length === 1 ? (a.windows[0].title || 'Window') : `${a.windows.length} windows`;
+    names.append(el('span', 'app', a.name), el('span', 'win', sub));
+    row.append(img, names);
+    row.addEventListener('click', () => setTarget(a, a.windows[0]));
+    card.append(row);
+    if (a.windows.length > 1) {
+      for (const w of a.windows) {
+        const wr = el('button', 'win-row', w.title || 'Untitled window');
+        if (!w.onscreen) wr.append(el('span', 'dim', '  · hidden'));
+        wr.addEventListener('click', () => setTarget(a, w));
+        card.append(wr);
+      }
+    }
+    list.append(card);
+  }
+}
+$('#pickerSearch').addEventListener('input', renderApps);
+$('#pickBtn').addEventListener('click', openPicker);
+
+const SETTINGS = [
+  { key: 'mode', label: 'How text is sent', hint: 'Paste is instant and keeps line breaks. Type sends it key by key, for apps that block pasting.',
+    options: [['paste', 'Paste'], ['type', 'Type']] },
+  { key: 'returnSends', label: 'Return key on this keyboard', hint: 'Sends the text, or adds a new line.',
+    options: [[true, 'Sends'], [false, 'New line']] },
+  { key: 'live', label: 'Live view', hint: 'Turn off to save data. Typing still works.', options: [[true, 'On'], [false, 'Off']] },
+  { key: 'saver', label: 'Data saver', hint: 'Smaller, slower frames for weak connections.', options: [[false, 'Off'], [true, 'On']] },
+];
+function applySettings() {
+  $('#text').setAttribute('enterkeyhint', state.settings.returnSends ? 'send' : 'enter');
+}
+function renderSettings() {
+  const list = $('#settingsList');
+  list.replaceChildren();
+  for (const s of SETTINGS) {
+    const box = el('div', 'setting');
+    const seg = el('div', 'seg');
+    for (const [value, label] of s.options) {
+      const b = el('button', state.settings[s.key] === value ? 'on' : '', label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        state.settings[s.key] = value; store.set('settings', state.settings);
+        applySettings(); renderSettings(); kick();
+      });
+      seg.append(b);
+    }
+    box.append(el('div', 'label', s.label), el('div', 'hint', s.hint), seg);
+    list.append(box);
+  }
+  {
+    const box = el('div', 'setting');
+    const fw = state.settings.followWidth;
+    box.append(el('div', 'label', 'Cursor view zoom'),
+      el('div', 'hint', fw ? `Set by your pinch: ${fw} Mac points wide.` : 'Automatic: fits the text field you are typing in. Pinch in Cursor view to change it.'));
+    if (fw) {
+      const seg = el('div', 'seg');
+      const b = el('button', null, 'Fit the text field again');
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        state.settings.followWidth = 0; store.set('settings', state.settings); renderSettings(); kick(0);
+      });
+      seg.append(b);
+      box.append(seg);
+    }
+    list.append(box);
+  }
+  const f = $('#facts'), st = state.status;
+  f.replaceChildren();
+  if (!st) { f.append(el('div', null, 'Mac status unknown.')); return; }
+  const line = (label, good, okText, badText) => {
+    const d = el('div', null, label + ': ');
+    d.append(el('span', good ? 'good' : 'bad', good ? okText : badText));
+    f.append(d);
+  };
+  f.append(el('div', null, 'Connected to ' + st.name));
+  line('Screen', !st.locked, 'unlocked', 'locked');
+  line('Typing and clicks', st.accessibility, 'allowed', 'needs Accessibility permission');
+  line('Live view', st.screenRecording, 'allowed', 'needs Screen Recording permission');
+  line('Display', st.displayAwake, 'kept awake', 'may sleep (turn on Keep Display Awake in the Mac menu)');
+}
+$('#settingsBtn').addEventListener('click', () => { renderSettings(); showSheet('#settings'); pollStatus().then(renderSettings); });
+$('#forgetBtn').addEventListener('click', () => {
+  store.del('key'); state.key = ''; hideSheets(); showLogin('');
+});
+
+// Re-fetch at the new shape when the view changes size (rotation, keyboard opening).
+new ResizeObserver(() => { if (frameShown) { layoutFrame(); kick(600); } }).observe(view);
+
+// ---------- status ----------
+async function pollStatus() {
+  if (!$('#login').hidden) return;
+  try { state.status = await api('/api/status'); renderBanner(); } catch {}
+}
+function renderBanner() {
+  const s = state.status, b = $('#banner');
+  let msg = '';
+  if (s && s.locked) msg = 'Your Mac is locked. Unlock it to type or click.';
+  else if (s && !s.accessibility) msg = 'On your Mac, allow MacRemote under System Settings → Privacy & Security → Accessibility.';
+  b.textContent = msg; b.hidden = !msg;
+  document.title = s && s.name ? `${s.name} · MacRemote` : 'MacRemote';
+}
+
+// ---------- login ----------
+function showLogin(error) {
+  $('#login').hidden = false;
+  $('#loginError').textContent = error || '';
+  $('#keyInput').value = '';
+}
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const key = $('#keyInput').value.trim();
+  if (!key) return;
+  state.key = key;
+  try {
+    state.status = await api('/api/status');
+    store.set('key', key);
+    $('#login').hidden = true;
+    $('#keyInput').blur();
+    renderBanner();
+    if (state.target) kick(); else openPicker();
+  } catch (err) {
+    if (err.status !== 401) $('#loginError').textContent = err.message;
+  }
+});
+
+// ---------- start ----------
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollStatus(); kick(500); } });
+setInterval(() => { if (!document.hidden) pollStatus(); }, 5000);
+
+buildKeys();
+applySettings();
+updateComposer();
+renderMode();
+fit();
+renderTarget();
+if (!state.key) showLogin('');
+else { pollStatus(); if (state.target) kick(); else openPicker(); }
+})();
+</script>
+</body>
+</html>
