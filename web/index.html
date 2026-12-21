@@ -14,11 +14,12 @@
 <style>
 :root {
   --bg: #f2f2f7; --panel: #fff; --text: #111114; --muted: #6c6c74; --line: rgba(0,0,0,.09);
-  --accent: #0a7cff; --key: #e4e4ea; --danger: #e5484d; --warn: #f5a524; --ok: #2fbf71;
+  --accent: #0a7cff; --key: #e4e4ea; --danger: #e5484d; --warn: #f5a524; --ok: #2fbf71; --termbg: #ffffff;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #121317; --panel: #1c1d22; --text: #f2f2f5; --muted: #8d8d96; --line: rgba(255,255,255,.08); --key: #2b2c33; }
+  :root { --bg: #121317; --panel: #1c1d22; --text: #f2f2f5; --muted: #8d8d96; --line: rgba(255,255,255,.08); --key: #2b2c33;
+    --termbg: #0d0e12; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; overscroll-behavior: none;
@@ -67,12 +68,40 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 #dock { flex: none; margin-top: 8px; background: var(--panel); border-top: 1px solid var(--line);
   padding: 0 0 env(safe-area-inset-bottom); }
 #app.kb #dock { padding-bottom: 0; }
-#keys { display: flex; gap: 6px; overflow-x: auto; padding: 7px 8px 0; scrollbar-width: none;
+.keyrow { display: flex; gap: 6px; overflow-x: auto; padding: 7px 8px 0; scrollbar-width: none;
   -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
-#keys::-webkit-scrollbar { display: none; }
-#keys button { flex: none; min-width: 42px; height: 34px; padding: 0 10px; border-radius: 8px; background: var(--key);
+.keyrow::-webkit-scrollbar { display: none; }
+.keyrow button { flex: none; min-width: 42px; height: 34px; padding: 0 10px; border-radius: 8px; background: var(--key);
   font-size: 15px; font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
-#keys button.pressed { background: var(--accent); color: #fff; }
+.keyrow button.pressed, .keyrow button.on { background: var(--accent); color: #fff; }
+
+/* CLI mode */
+#term { position: absolute; inset: 0; padding: 6px 4px 4px 6px; background: var(--termbg); }
+#term .term-fit, #term .term-stage { width: 100%; height: 100%; overflow: hidden; }
+#term .xterm { height: 100%; }
+#term .xterm.scaled { transform-origin: 0 0; }
+/* The Mac is using the session at its own size: shown smaller, and you can pan around it. */
+#term .term-fit.panning { overflow: auto; overscroll-behavior: contain; }
+#term .term-fit.panning .xterm { pointer-events: none; }
+#termNote { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 20px);
+  padding: 8px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+  white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+#chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 8px 0; scrollbar-width: none; }
+#chips::-webkit-scrollbar { display: none; }
+#chips button { flex: none; height: 36px; max-width: 78vw; padding: 0 14px; border-radius: 18px; font-weight: 600; font-size: 14.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+#chips button.pressed { background: var(--accent); color: #fff; }
+#liveBtn { flex: 1; min-width: 0; height: 40px; border-radius: 20px; padding: 0 14px; text-align: left; color: var(--muted);
+  background: var(--bg); border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.tabs { margin: 0 0 10px; }
+.section-title { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 16px 4px 0; text-transform: uppercase;
+  letter-spacing: .04em; }
+.empty.small { padding: 12px 6px 4px; text-align: left; font-size: 14px; }
+.badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; font-size: 11px; font-weight: 700;
+  vertical-align: 1px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 
 #composer { display: flex; align-items: flex-end; gap: 6px; padding: 7px 8px 8px; }
 #text { flex: 1; min-width: 0; min-height: 40px; resize: none; border: 1px solid var(--line); border-radius: 20px;
@@ -159,10 +188,16 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
   <main id="view">
     <img id="frame" alt="Live view of the selected Mac window">
     <div id="placeholder"></div>
+    <div id="term" hidden></div>
+    <button type="button" id="termNote" hidden></button>
   </main>
   <div id="dock">
-    <div id="keys" role="toolbar" aria-label="Special keys"></div>
+    <div id="chips" role="toolbar" aria-label="Answers for the prompt on screen" hidden></div>
+    <div id="keys" class="keyrow" role="toolbar" aria-label="Special keys"></div>
+    <div id="tkeys" class="keyrow" role="toolbar" aria-label="Terminal keys" hidden></div>
     <form id="composer" autocomplete="off">
+      <button type="button" class="round secondary" id="inputModeBtn" hidden></button>
+      <button type="button" id="liveBtn" hidden>Tap to type in the terminal…</button>
       <textarea id="text" rows="1" placeholder="Type for the Mac app…" enterkeyhint="send" autocapitalize="sentences" spellcheck="true"></textarea>
       <button type="button" class="round secondary" id="insertBtn" title="Insert (without Return)" aria-label="Insert the text without pressing Return">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5M5 19.5h14"/></svg>
@@ -174,8 +209,12 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 
 <div class="sheet" id="picker" hidden>
   <div class="panel">
-    <div class="head"><h2>Control which app?</h2><button class="close" data-close>Done</button></div>
+    <div class="head"><h2>Control what?</h2><button class="close" data-close>Done</button></div>
     <div class="body">
+      <div class="seg tabs" id="pickerTabs">
+        <button type="button" data-tab="apps">Apps</button>
+        <button type="button" data-tab="terms">Terminals</button>
+      </div>
       <input class="search" id="pickerSearch" type="search" placeholder="Search apps and windows" autocapitalize="off" autocorrect="off">
       <div id="pickerList"></div>
     </div>
@@ -220,7 +259,12 @@ const state = {
   key: store.get('key', ''),
   target: store.get('target', null), // { pid, wid, name, bundleId, title }
   // followWidth: how many Mac points wide the cursor view is (0 = fit the text field automatically)
-  settings: Object.assign({ mode: 'paste', returnSends: true, live: true, saver: false, followWidth: 0 }, store.get('settings', {})),
+  settings: Object.assign({ mode: 'paste', returnSends: true, live: true, saver: false, followWidth: 0,
+    termInput: 'live', termFont: 13 }, store.get('settings', {})),
+  kind: store.get('kind', 'app'),        // 'app' (window view) | 'term' (CLI mode)
+  termId: store.get('termId', null),
+  pickerTab: null,
+  terms: null,
   viewMode: store.get('viewMode', 'follow'), // 'follow' (around the text cursor) | 'whole' | 'free' (pinched)
   freeRegion: null,
   status: null,
@@ -319,6 +363,7 @@ function iconFor(pid, bundleId) {
 }
 
 function renderTarget() {
+  if (state.kind === 'term') { renderTermHeader(); return; }
   const t = state.target, img = $('#pickIcon');
   $('#pickName').textContent = t ? t.name : 'Choose an app';
   $('#pickWin').textContent = t ? (t.title || 'Window') : 'Tap to pick what to control';
@@ -329,6 +374,7 @@ function renderTarget() {
 }
 
 function setTarget(app, win, { focus = true } = {}) {
+  if (state.kind === 'term') leaveTerminal();
   if (!app) { state.target = null; store.del('target'); }
   else {
     state.target = { pid: app.pid, wid: win.id, name: app.name, bundleId: app.bundleId, title: win.title || '' };
@@ -380,7 +426,9 @@ function layoutFrame() {
   img.style.width = Math.floor(img.naturalWidth * s) + 'px';
   img.style.height = Math.floor(img.naturalHeight * s) + 'px';
 }
-function canView() { return !!state.target && state.settings.live && !document.hidden && $('#login').hidden && !pinch; }
+function canView() {
+  return state.kind !== 'term' && !!state.target && state.settings.live && !document.hidden && $('#login').hidden && !pinch;
+}
 function parseRegion(h) {
   const p = (h || '').split(',').map(Number);
   return p.length === 4 && p.every(Number.isFinite) ? { x: p[0], y: p[1], w: p[2], h: p[3] } : FULL;
@@ -437,6 +485,7 @@ async function tick() {
 }
 
 function renderPlaceholder() {
+  if (state.kind === 'term') { $('#placeholder').hidden = true; $('#frame').hidden = true; return; }
   let msg = '';
   if (!state.target) msg = 'Pick an app to control.\nTap the bar at the top.';
   else if (!state.settings.live) msg = `Live view is off.\nWhat you type goes to ${state.target.name}.`;
@@ -581,7 +630,7 @@ async function pumpScroll() {
 }
 
 view.addEventListener('pointerdown', (e) => {
-  if (!state.target || !frameShown) return;
+  if (state.kind === 'term' || !state.target || !frameShown) return; // in CLI mode xterm handles touches itself
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { view.setPointerCapture(e.pointerId); } catch {}
   if (pointers.size === 2) { startPinch(); return; }
@@ -675,6 +724,7 @@ function updateComposer() {
 }
 
 async function sendText(enter) {
+  if (state.kind === 'term') { termSendText(enter); return; }
   const ta = $('#text'), text = ta.value;
   if (sending || (!text && !enter)) return;
   if (!state.target) { openPicker(); return; }
@@ -738,14 +788,26 @@ document.querySelectorAll('.sheet').forEach((s) => {
   s.addEventListener('click', (e) => { if (e.target === s || e.target.hasAttribute('data-close')) hideSheets(); });
 });
 
-async function openPicker() {
+async function openPicker(tab) {
+  state.pickerTab = (typeof tab === 'string' && tab) || state.pickerTab || (state.kind === 'term' ? 'terms' : 'apps');
   showSheet('#picker');
   $('#pickerSearch').value = '';
+  $('#pickerSearch').placeholder = state.pickerTab === 'terms' ? 'Search terminals' : 'Search apps and windows';
+  document.querySelectorAll('#pickerTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.pickerTab));
   const list = $('#pickerList');
-  list.replaceChildren(el('div', 'empty', 'Loading apps…'));
-  try { state.apps = (await api('/api/apps')).apps; renderApps(); }
-  catch (e) { list.replaceChildren(el('div', 'empty', e.message)); }
+  list.replaceChildren(el('div', 'empty', 'Loading…'));
+  try {
+    if (state.pickerTab === 'terms') {
+      const [terms, apps] = await Promise.all([api('/api/terminals'), api('/api/apps')]);
+      state.terms = terms; state.apps = apps.apps;
+    } else {
+      state.apps = (await api('/api/apps')).apps;
+    }
+    renderPicker();
+  } catch (e) { list.replaceChildren(el('div', 'empty', e.message)); }
 }
+function renderPicker() { if (state.pickerTab === 'terms') renderTerms(); else renderApps(); }
+document.querySelectorAll('#pickerTabs button').forEach((b) => b.addEventListener('click', () => openPicker(b.dataset.tab)));
 
 function renderApps() {
   const q = $('#pickerSearch').value.trim().toLowerCase();
@@ -780,8 +842,8 @@ function renderApps() {
     list.append(card);
   }
 }
-$('#pickerSearch').addEventListener('input', renderApps);
-$('#pickBtn').addEventListener('click', openPicker);
+$('#pickerSearch').addEventListener('input', renderPicker);
+$('#pickBtn').addEventListener('click', () => openPicker());
 
 const SETTINGS = [
   { key: 'mode', label: 'How text is sent', hint: 'Paste is instant and keeps line breaks. Type sends it key by key, for apps that block pasting.',
@@ -849,7 +911,10 @@ $('#forgetBtn').addEventListener('click', () => {
 });
 
 // Re-fetch at the new shape when the view changes size (rotation, keyboard opening).
-new ResizeObserver(() => { if (frameShown) { layoutFrame(); kick(600); } }).observe(view);
+new ResizeObserver(() => {
+  if (state.kind === 'term') { termScale(); termFitSoon(); return; }
+  if (frameShown) { layoutFrame(); kick(600); }
+}).observe(view);
 
 // ---------- status ----------
 async function pollStatus() {
@@ -859,7 +924,8 @@ async function pollStatus() {
 function renderBanner() {
   const s = state.status, b = $('#banner');
   let msg = '';
-  if (s && s.locked) msg = 'Your Mac is locked. Unlock it to type or click.';
+  if (state.kind === 'term') msg = ''; // terminals don't need the screen unlocked or Accessibility
+  else if (s && s.locked) msg = 'Your Mac is locked. Unlock it to type or click.';
   else if (s && !s.accessibility) msg = 'On your Mac, allow MacRemote under System Settings → Privacy & Security → Accessibility.';
   b.textContent = msg; b.hidden = !msg;
   document.title = s && s.name ? `${s.name} · MacRemote` : 'MacRemote';
@@ -888,18 +954,607 @@ $('#loginForm').addEventListener('submit', async (e) => {
   }
 });
 
+// ---------- CLI mode: terminals streamed by the `macremote` agent ----------
+const ESC = '\x1b';
+const TERMINAL_APPS = new Set(['com.mitchellh.ghostty', 'dev.warp.Warp-Stable', 'com.apple.Terminal', 'com.googlecode.iterm2',
+  'net.kovidgoyal.kitty', 'com.github.wez.wezterm', 'org.alacritty', 'co.zeit.hyper', 'org.tabby', 'com.raphaelamorim.rio']);
+const SHELLS = new Set(['zsh', 'bash', 'fish', 'sh', 'dash', 'tcsh', 'nu', 'login']);
+const KEYBOARD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg>';
+const PENCIL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
+const T = {
+  term: null, fit: null, session: null, ctl: null, retry: null, offset: -1, live: false,
+  queue: '', flushTimer: null, flushing: false, ctrl: false, alt: false, fitTimer: null, chipsTimer: null,
+  lastSize: '', hadTakeover: false, loading: null,
+};
+
+function termLabel(s) {
+  const fg = s.fg || '';
+  const title = s.agent || (fg && !SHELLS.has(fg) ? fg : (s.title || fg || 'Shell'));
+  const cwd = (s.cwd || '').replace(/^\/Users\/[^/]+/, '~');
+  return { title, sub: [cwd, s.app || s.termProgram].filter(Boolean).join(' · ') };
+}
+
+function renderTermHeader() {
+  const s = T.session;
+  if (!s) return;
+  const l = termLabel(s), img = $('#pickIcon');
+  $('#pickName').textContent = l.title;
+  $('#pickWin').textContent = l.sub || 'Terminal';
+  img.hidden = true;
+  if (s.appPid) iconFor(s.appPid, s.bundleId).then((u) => { if (u && T.session && T.session.id === s.id) { img.src = u; img.hidden = false; } });
+  $('#text').placeholder = `Type for ${l.title}…`;
+}
+
+function loadXterm() {
+  if (T.loading) return T.loading;
+  const add = (tag, attrs) => new Promise((ok, fail) => {
+    const n = document.createElement(tag);
+    Object.assign(n, attrs);
+    n.onload = ok;
+    n.onerror = () => fail(new Error('Couldn\'t load the terminal view.'));
+    document.head.append(n);
+  });
+  T.loading = add('link', { rel: 'stylesheet', href: '/vendor/xterm.css' })
+    .then(() => add('script', { src: '/vendor/xterm.js' }))
+    .then(() => add('script', { src: '/vendor/addon-fit.js' }));
+  T.loading.catch(() => { T.loading = null; });
+  return T.loading;
+}
+
+function termTheme() {
+  return matchMedia('(prefers-color-scheme: dark)').matches
+    ? { background: '#0d0e12', foreground: '#e7e7ec', cursor: '#e7e7ec', selectionBackground: '#4a6cf766' }
+    : { background: '#ffffff', foreground: '#1b1b1f', cursor: '#1b1b1f', selectionBackground: '#4a6cf744' };
+}
+
+function createTerm() {
+  const host = $('#term');
+  host.hidden = false;
+  T.term = new Terminal({
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Monaco, monospace', fontSize: state.settings.termFont, lineHeight: 1.08,
+    cursorBlink: true, scrollback: 5000, theme: termTheme(), macOptionIsMeta: true,
+  });
+  T.fit = new FitAddon.FitAddon();
+  T.term.loadAddon(T.fit);
+  // xterm measures its parent to fit, so give it one without padding. The box scrolls when the Mac's
+  // bigger size is shown; the stage inside is sized to the shrunk picture so you can't pan past it.
+  const box = document.createElement('div'), stage = document.createElement('div');
+  box.className = 'term-fit'; stage.className = 'term-stage';
+  box.appendChild(stage);
+  host.appendChild(box);
+  box.addEventListener('click', () => { if (box.classList.contains('panning')) termTakeBack(); });
+  T.term.open(stage);
+  // The Mac's terminal already answers the program's questions (cursor position, device attributes, modes,
+  // colours, version). If the phone answered as well, the program would get every answer twice.
+  const swallow = () => true;
+  const parser = T.term.parser;
+  for (const prefix of ['', '?', '>', '=']) parser.registerCsiHandler(prefix ? { prefix, final: 'c' } : { final: 'c' }, swallow);
+  parser.registerCsiHandler({ final: 'n' }, swallow);
+  parser.registerCsiHandler({ prefix: '?', final: 'n' }, swallow);
+  parser.registerCsiHandler({ intermediates: '$', final: 'p' }, swallow);
+  parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, swallow);
+  parser.registerCsiHandler({ prefix: '>', final: 'q' }, swallow);
+  parser.registerCsiHandler({ prefix: '?', final: 'u' }, swallow);
+  parser.registerDcsHandler({ intermediates: '$', final: 'q' }, swallow);
+  for (const n of [4, 10, 11, 12]) parser.registerOscHandler(n, (data) => data.includes('?'));
+  // Focus in/out of the phone's keyboard isn't the Mac terminal's focus; don't report it.
+  T.term.onData((d) => { if (d !== '\x1b[I' && d !== '\x1b[O') termSend(d, true); });
+  T.term.onWriteParsed(() => scheduleChips());
+  const ta = T.term.textarea;
+  if (ta) { ta.setAttribute('autocorrect', 'off'); ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('spellcheck', 'false'); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (T.term) T.term.options.theme = termTheme(); });
+
+  // Two-finger pinch changes the font size; the session then reflows to the new size.
+  let p = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  host.addEventListener('touchstart', (e) => { if (e.touches.length === 2) p = { d0: dist(e.touches), f0: T.term.options.fontSize }; }, { passive: true });
+  host.addEventListener('touchmove', (e) => {
+    if (!p || e.touches.length !== 2) return;
+    const f = clamp(Math.round(p.f0 * dist(e.touches) / p.d0), 8, 26);
+    if (f !== T.term.options.fontSize) { T.term.options.fontSize = f; termScale(); termFitSoon(); }
+  }, { passive: true });
+  host.addEventListener('touchend', () => {
+    if (!p) return;
+    p = null;
+    state.settings.termFont = T.term.options.fontSize;
+    store.set('settings', state.settings);
+  }, { passive: true });
+}
+
+function enterTermMode() {
+  state.kind = 'term';
+  store.set('kind', 'term');
+  clearTimeout(timer);
+  $('#frame').hidden = true; $('#placeholder').hidden = true; $('#term').hidden = false;
+  $('#modeBtn').hidden = true;
+  $('#keys').hidden = true; $('#tkeys').hidden = false;
+  setTermInput(state.settings.termInput);
+  renderBanner();
+}
+
+function leaveTerminal() {
+  if (T.session) termRestore(T.session.id);
+  if (T.ctl) T.ctl.abort();
+  T.ctl = null; T.session = null;
+  clearTimeout(T.retry);
+  state.kind = 'app'; state.termId = null;
+  store.set('kind', 'app'); store.del('termId');
+  $('#term').hidden = true; $('#termNote').hidden = true;
+  $('#modeBtn').hidden = false;
+  $('#keys').hidden = false; $('#tkeys').hidden = true;
+  showChips([]);
+  setTermInput(state.settings.termInput);
+  renderPlaceholder();
+  renderBanner();
+}
+
+async function openTerminal(s) {
+  hideSheets();
+  if (T.session && T.session.id !== s.id) termRestore(T.session.id);
+  if (T.ctl) T.ctl.abort();
+  enterTermMode();
+  T.session = { ...s };
+  state.termId = s.id;
+  store.set('termId', s.id);
+  renderTermHeader();
+  try { await loadXterm(); } catch (e) { toast(e.message); return; }
+  if (!T.term) createTerm(); else T.term.reset();
+  T.offset = -1; T.live = false; T.lastSize = ''; T.queue = ''; T.hadTakeover = false;
+  $('#termNote').hidden = true;
+  showChips([]);
+  termConnect();
+}
+
+async function resumeTerminal() {
+  // Terminals reconnect within a few seconds after MacRemote restarts, so look twice before giving up.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 3500));
+    try {
+      const t = await api('/api/terminals');
+      const s = t.sessions.find((x) => x.id === state.termId);
+      if (s) { openTerminal(s); return; }
+    } catch {}
+  }
+  leaveTerminal();
+  openPicker('terms');
+}
+
+function termEnded() {
+  if (!T.session) return;
+  const name = termLabel(T.session).title;
+  if (T.ctl) T.ctl.abort();
+  T.ctl = null; T.session = null;
+  state.termId = null; store.del('termId');
+  showChips([]);
+  toast(`${name} has ended.`);
+  openPicker('terms');
+}
+
+function termRestore(id) {
+  fetch('/api/terminals/resize', {
+    method: 'POST', keepalive: true, cache: 'no-store',
+    headers: { 'X-Key': state.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ id, restore: true }),
+  }).catch(() => {});
+}
+
+// Output arrives as Server-Sent Events over fetch (so the access key can go in a header, not the URL).
+async function termConnect() {
+  clearTimeout(T.retry);
+  if (T.ctl) T.ctl.abort();
+  if (!T.session || document.hidden || state.kind !== 'term') return;
+  const ctl = new AbortController();
+  T.ctl = ctl;
+  const id = T.session.id;
+  let res;
+  try {
+    res = await fetch(`/api/terminals/stream?id=${encodeURIComponent(id)}&from=${T.offset}`,
+      { headers: { 'X-Key': state.key }, cache: 'no-store', signal: ctl.signal });
+  } catch { termRetry(ctl); return; }
+  if (res.status === 401) { showLogin('That access key was not accepted.'); return; }
+  if (res.status === 404) { termEnded(); return; }
+  if (!res.ok || !res.body) { termRetry(ctl); return; }
+  setConn(true);
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (T.ctl === ctl) termEvent(raw);
+      }
+    }
+  } catch {}
+  termRetry(ctl);
+}
+
+function termRetry(ctl) {
+  if (T.ctl !== ctl || ctl.signal.aborted || !T.session) return;
+  setConn(false);
+  T.retry = setTimeout(termConnect, 1500);
+}
+
+function termEvent(raw) {
+  let type = 'message', data = '', id = null;
+  for (const line of raw.split('\n')) {
+    if (!line || line.startsWith(':')) continue;
+    const c = line.indexOf(':');
+    const k = c < 0 ? line : line.slice(0, c);
+    let v = c < 0 ? '' : line.slice(c + 1);
+    if (v.startsWith(' ')) v = v.slice(1);
+    if (k === 'event') type = v; else if (k === 'data') data += v; else if (k === 'id') id = v;
+  }
+  if (type === 'out') {
+    const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+    T.term.write(bytes);
+    if (id) T.offset = Number(id);
+  } else if (type === 'meta') {
+    const m = JSON.parse(data);
+    Object.assign(T.session, m);
+    renderTermHeader();
+    termMatchSize(m.cols, m.rows);
+    renderTakeoverNote();
+  } else if (type === 'size') {
+    const m = JSON.parse(data);
+    termMatchSize(m.cols, m.rows);
+  } else if (type === 'live') {
+    const info = JSON.parse(data || '{}');
+    if (info.offset != null) T.offset = Math.max(T.offset, info.offset);
+    T.live = true;
+    termFitNow(true);
+  } else if (type === 'end') {
+    termEnded();
+  }
+}
+
+// The phone always draws at the session's real size, which the stream reports in order with the output.
+// Drawing output at any other size is what made lines wrap and repeat.
+function termMatchSize(cols, rows) {
+  if (!T.term || !cols || !rows) return;
+  if (T.term.cols !== cols || T.term.rows !== rows) T.term.resize(cols, rows);
+  termScale();
+  requestAnimationFrame(termScale);
+}
+
+// When the Mac has the session at its own (bigger) size, shrink the picture to fit the phone.
+function termScale() {
+  if (!T.term || !T.term.element) return;
+  const el = T.term.element, stage = el.parentElement, box = stage && stage.parentElement;
+  const screen = el.querySelector('.xterm-screen');
+  if (!box || !screen) return;
+  const was = box.classList.contains('panning');
+  el.classList.remove('scaled'); box.classList.remove('panning');
+  el.style.transform = el.style.width = el.style.height = stage.style.width = stage.style.height = '';
+  const w = screen.offsetWidth, h = screen.offsetHeight;
+  const fit = Math.min(box.clientWidth / Math.max(1, w), box.clientHeight / Math.max(1, h));
+  if (fit >= 0.995) return;
+  // Shrink it, but never below a readable size; the rest you can pan to. It opens at the cursor.
+  const s = Math.min(1, Math.max(fit, 8.5 / (T.term.options.fontSize || 13)));
+  el.classList.add('scaled'); box.classList.add('panning');
+  el.style.width = `${w}px`; el.style.height = `${h}px`;
+  el.style.transform = `scale(${s})`;
+  stage.style.width = `${Math.ceil(w * s)}px`; stage.style.height = `${Math.ceil(h * s)}px`;
+  if (!was) {
+    const b = T.term.buffer.active;
+    box.scrollLeft = Math.max(0, (b.cursorX / T.term.cols) * w * s - box.clientWidth * 0.75);
+    box.scrollTop = Math.max(0, ((b.cursorY + 1) / T.term.rows) * h * s - box.clientHeight * 0.6);
+  }
+}
+
+// Using the terminal from the phone (typing, keys, option buttons, tapping it) takes it back from the Mac.
+function termTakeBack() {
+  if (!T.live || !T.session || T.session.takeover !== false) return;
+  T.session.takeover = true;
+  renderTakeoverNote();
+  termFitNow(true);
+}
+
+// Ask the Mac to resize the session to fit the phone (it reflows). The phone's view changes size when
+// the Mac confirms, in the stream (see termMatchSize).
+function termFitNow(force) {
+  if (!T.term || !T.fit || state.kind !== 'term' || !T.session || !T.live) return;
+  // Measure the phone's space, not the shrunk picture of the Mac's size.
+  const stage = T.term.element && T.term.element.parentElement;
+  const sw = stage ? stage.style.width : '', sh = stage ? stage.style.height : '';
+  if (stage) stage.style.width = stage.style.height = '';
+  let d;
+  try { d = T.fit.proposeDimensions(); } catch {}
+  if (stage) { stage.style.width = sw; stage.style.height = sh; }
+  if (!d || !(d.cols > 0) || !(d.rows > 0)) return;
+  const size = `${d.cols}x${d.rows}`;
+  if (!force && size === T.lastSize) return;
+  T.lastSize = size;
+  T.hadTakeover = true;
+  api('/api/terminals/resize', { id: T.session.id, cols: d.cols, rows: d.rows })
+    .catch((e) => { if (e.status === 404) termEnded(); });
+}
+function termFitSoon() { clearTimeout(T.fitTimer); T.fitTimer = setTimeout(() => termFitNow(false), 150); }
+
+// If someone types on the Mac, the session goes back to the Mac's size. Offer to take it back.
+function renderTakeoverNote() {
+  const note = $('#termNote');
+  const show = T.live && T.hadTakeover && T.session && T.session.takeover === false;
+  note.hidden = !show;
+  if (show) note.textContent = 'In use on the Mac · Tap to fit your phone';
+}
+$('#termNote').addEventListener('click', termTakeBack);
+
+// Everything typed goes out in order, batched a few milliseconds at a time.
+function termSend(d, fromKeyboard) {
+  if (!T.session || !d) return;
+  termTakeBack();
+  if (fromKeyboard && (T.ctrl || T.alt) && d.length === 1) {
+    if (T.ctrl) {
+      const c = d.toUpperCase().charCodeAt(0);
+      if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64);
+      else if (d === ' ') d = '\x00';
+    }
+    if (T.alt) d = ESC + d;
+    setSticky(null);
+  }
+  T.queue += d;
+  if (!T.flushTimer) T.flushTimer = setTimeout(termFlush, 16);
+}
+async function termFlush() {
+  T.flushTimer = null;
+  if (T.flushing) return;
+  T.flushing = true;
+  try {
+    while (T.queue && T.session) {
+      const data = T.queue;
+      T.queue = '';
+      try { await api('/api/terminals/input', { id: T.session.id, data }); }
+      catch (e) { if (e.status === 404) termEnded(); else toast(e.message); break; }
+    }
+  } finally { T.flushing = false; }
+}
+
+// Composer in CLI mode: Live sends keys as you type (xterm's own keyboard); Compose sends the text box as a paste.
+function setTermInput(mode) {
+  state.settings.termInput = mode;
+  store.set('settings', state.settings);
+  const term = state.kind === 'term', live = term && mode === 'live', btn = $('#inputModeBtn');
+  btn.hidden = !term;
+  btn.innerHTML = mode === 'live' ? KEYBOARD_ICON : PENCIL_ICON;
+  btn.setAttribute('aria-label', mode === 'live' ? 'Typing: Live. Tap for Compose.' : 'Typing: Compose. Tap for Live.');
+  btn.title = mode === 'live' ? 'Live typing (tap for Compose)' : 'Compose (tap for Live typing)';
+  $('#text').hidden = live;
+  $('#insertBtn').hidden = live;
+  $('#liveBtn').hidden = !live;
+  autosize();
+  updateComposer();
+}
+onTap($('#inputModeBtn'), () => {
+  const next = state.settings.termInput === 'live' ? 'compose' : 'live';
+  setTermInput(next);
+  toast(next === 'live' ? 'Live: every key goes straight to the terminal.' : 'Compose: write it, then Send.');
+  if (next === 'compose') $('#text').focus(); else if (T.term) T.term.focus();
+});
+$('#liveBtn').addEventListener('click', () => { if (T.term) T.term.focus(); });
+
+function termSendText(enter) {
+  if (state.settings.termInput === 'live') { termSend('\r', false); return; }
+  const ta = $('#text');
+  const text = ta.value;
+  if (!text && !enter) return;
+  let data = text.replace(/\r?\n/g, '\r');
+  if (data && T.term && T.term.modes.bracketedPasteMode) data = ESC + '[200~' + data + ESC + '[201~';
+  if (data) termSend(data, false);
+  if (enter) setTimeout(() => termSend('\r', false), data ? 80 : 0);
+  ta.value = '';
+  autosize();
+  updateComposer();
+}
+
+// Terminal key row.
+const TKEYS = [
+  { l: 'esc', s: ESC }, { l: '⇥', s: '\t' }, { l: '⇧⇥', s: ESC + '[Z' },
+  { l: '↑', arrow: 'A', hold: true }, { l: '↓', arrow: 'B', hold: true }, { l: '←', arrow: 'D', hold: true }, { l: '→', arrow: 'C', hold: true },
+  { l: '⏎', s: '\r' }, { l: 'ctrl', sticky: 'ctrl' }, { l: 'alt', sticky: 'alt' },
+  { l: '⌃C', s: '\x03' }, { l: '⌃D', s: '\x04' }, { l: '⌃R', s: '\x12' }, { l: '⌃L', s: '\x0c' },
+  { l: '1', s: '1' }, { l: '2', s: '2' }, { l: '3', s: '3' }, { l: '4', s: '4' }, { l: 'y', s: 'y' }, { l: 'n', s: 'n' }, { l: '/', s: '/' },
+  { l: '⌫', s: '\x7f', hold: true }, { l: 'PgUp', s: ESC + '[5~' }, { l: 'PgDn', s: ESC + '[6~' },
+];
+function tkeyData(def) {
+  if (def.arrow) return ESC + (T.term && T.term.modes.applicationCursorKeysMode ? 'O' : '[') + def.arrow;
+  return def.s;
+}
+function setSticky(which) {
+  T.ctrl = which === 'ctrl' ? !T.ctrl : false;
+  T.alt = which === 'alt' ? !T.alt : false;
+  document.querySelectorAll('#tkeys [data-sticky]').forEach((b) => b.classList.toggle('on', T[b.dataset.sticky]));
+}
+function buildTermKeys() {
+  const row = $('#tkeys');
+  for (const def of TKEYS) {
+    const b = el('button', null, def.l);
+    b.type = 'button';
+    if (def.sticky) {
+      b.dataset.sticky = def.sticky;
+      b.setAttribute('aria-label', `${def.sticky} (applies to the next key)`);
+      onTap(b, () => setSticky(def.sticky));
+    } else {
+      onTap(b, () => termSend(tkeyData(def), false), { hold: !!def.hold });
+    }
+    row.append(b);
+  }
+}
+
+// Turn prompts on screen into buttons: numbered menus (Claude Code, Codex…), y/n questions, "Esc to cancel".
+function scheduleChips() { clearTimeout(T.chipsTimer); T.chipsTimer = setTimeout(scanChips, 220); }
+function scanChips() {
+  if (!T.term || state.kind !== 'term') return;
+  const b = T.term.buffer.active;
+  const cursor = b.baseY + b.cursorY;
+  const lines = [];
+  for (let y = Math.max(0, cursor - 24); y <= Math.min(b.length - 1, cursor + 6); y++) {
+    const line = b.getLine(y);
+    lines.push(line ? line.translateToString(true) : '');
+  }
+  showChips(parsePrompt(lines));
+}
+function parsePrompt(lines) {
+  const cols = T.term ? T.term.cols : 80;
+  const raw = lines.slice();
+  const clean = raw.map((l) => l.replace(/[│┃║|╭╮╰╯─━═]+/g, ' ').trim());
+  while (clean.length && !clean[clean.length - 1]) { clean.pop(); raw.pop(); }
+  const option = /^(?:[❯›>▶➤●◉○◯•*]\s*)?(\d{1,2})[.)]\s+(\S.*)$/;
+  let group = [], best = [];
+  for (let i = 0; i < clean.length; i++) {
+    const m = clean[i].match(option);
+    if (!m) continue;
+    const n = Number(m[1]);
+    let label = m[2], end = i;
+    // A label that filled the line was wrapped by the terminal: join the next line back on.
+    const wrapped = raw[i].trimEnd().length >= cols - 1 && !/[│┃║|]\s*$/.test(raw[i]); // boxed lines aren't wraps
+    if (wrapped && clean[i + 1] && !option.test(clean[i + 1])) { label += clean[i + 1]; end = i + 1; }
+    const item = { n, label, end };
+    if (n === 1) group = [item];
+    else if (group.length && n === group[group.length - 1].n + 1 && i - group[group.length - 1].end <= 3) group.push(item);
+    else group = [];
+    if (group.length >= 2) best = group.slice();
+  }
+  const chips = [];
+  // Only while the menu is still the last thing on screen (a hint line or two may follow it).
+  const after = best.length ? clean.slice(best[best.length - 1].end + 1).filter(Boolean) : [];
+  if (best.length >= 2 && after.length <= 2) {
+    for (const o of best) chips.push({ label: `${o.n}. ${o.label.replace(/\s+\((?:esc|[a-z])\)\s*$/i, '')}`, send: String(o.n) });
+  }
+  // Arrow-key menus without numbers (Claude Code's newer prompts, many TUIs): a "❯ option" line plus siblings whose
+  // text starts in the same column. Each chip moves the selection there with ↑/↓, then presses Enter.
+  if (!chips.length) {
+    let sel = -1;
+    for (let i = raw.length - 1; i >= Math.max(0, raw.length - 14); i--) {
+      if (/^\s*[❯›▶➤]\s+\S/.test(raw[i])) { sel = i; break; }
+    }
+    if (sel >= 0) {
+      const marker = raw[sel].search(/\S/);
+      const col = marker + 1 + raw[sel].slice(marker + 1).search(/\S/);
+      const isSibling = (l) => l.trim() && l.search(/\S/) === col && !/^\s*[│┃║|╰╭─]/.test(l);
+      let first = sel, last = sel;
+      while (first > 0 && isSibling(raw[first - 1])) first--;
+      while (last + 1 < raw.length && isSibling(raw[last + 1])) last++;
+      const tailCount = clean.slice(last + 1).filter(Boolean).length;
+      if (last > first && last - first < 12 && tailCount <= 3) {
+        const app = T.term && T.term.modes.applicationCursorKeysMode;
+        const up = ESC + (app ? 'OA' : '[A'), down = ESC + (app ? 'OB' : '[B');
+        for (let j = first; j <= last; j++) {
+          const label = (j === sel ? raw[j].slice(col) : raw[j]).trim().replace(/\s+\((?:esc|[a-z])\)\s*$/i, '');
+          const moves = j > sel ? down.repeat(j - sel) : up.repeat(sel - j);
+          chips.push({ label, send: moves + '\r' });
+        }
+      }
+    }
+  }
+  const lastLines = clean.filter(Boolean).slice(-2);
+  if (!chips.length && /\[[yY]\/[nN]\]|\([yY]\/[nN]\)|\b[yY]\/[nN]\b/.test(lastLines.join("  "))) {
+    chips.push({ label: 'Yes', send: 'y\r' }, { label: 'No', send: 'n\r' });
+  }
+  if (/\besc\b.{0,12}\b(?:to )?(?:cancel|interrupt|go back|exit|close)/i.test(lastLines.join('  '))) {
+    chips.push({ label: 'Esc', send: ESC });
+  }
+  return chips;
+}
+function showChips(chips) {
+  const row = $('#chips');
+  const sig = chips.map((c) => c.label).join('|');
+  if (row.dataset.sig === sig) return;
+  row.dataset.sig = sig;
+  row.replaceChildren();
+  for (const c of chips) {
+    const b = el('button', null, c.label);
+    b.type = 'button';
+    onTap(b, () => termSend(c.send, false));
+    row.append(b);
+  }
+  row.hidden = !chips.length || state.kind !== 'term';
+}
+
+// The Terminals tab of the picker.
+function renderTerms() {
+  const q = $('#pickerSearch').value.trim().toLowerCase();
+  const list = $('#pickerList');
+  list.replaceChildren();
+  const all = (state.terms && state.terms.sessions) || [];
+  const sessions = all.filter((s) => {
+    const l = termLabel(s);
+    return !q || [l.title, l.sub, s.fg, s.title, s.app].some((v) => (v || '').toLowerCase().includes(q));
+  });
+  list.append(el('div', 'section-title', 'Connected terminals'));
+  if (!sessions.length) {
+    list.append(el('div', 'empty small', all.length ? 'No matches.'
+      : state.terms && state.terms.shellIntegration
+        ? 'None yet. Open a new terminal tab (Ghostty, Warp, iTerm…) and it shows up here.'
+        : 'None yet. On the Mac, turn on “Connect New Terminals Automatically” in the MacRemote menu, or run macremote in a terminal.'));
+  }
+  for (const s of sessions) {
+    const l = termLabel(s);
+    const card = el('div', 'card');
+    const row = el('button', 'app-row');
+    if (T.session && T.session.id === s.id) row.classList.add('current');
+    const img = el('img'); img.alt = '';
+    if (s.appPid) iconFor(s.appPid, s.bundleId).then((u) => { if (u) img.src = u; });
+    const names = el('span', 'names');
+    const top = el('span', 'app', l.title);
+    if (s.agent) top.append(el('span', 'badge', 'AI'));
+    names.append(top, el('span', 'win', l.sub));
+    row.append(img, names);
+    row.addEventListener('click', () => openTerminal(s));
+    card.append(row);
+    list.append(card);
+  }
+  const others = (state.apps || []).filter((a) => TERMINAL_APPS.has(a.bundleId)
+    && (!q || a.name.toLowerCase().includes(q) || a.windows.some((w) => w.title.toLowerCase().includes(q))));
+  if (others.length) {
+    list.append(el('div', 'section-title', 'Terminal windows (screen view)'));
+    for (const a of others) {
+      for (const w of a.windows) {
+        const card = el('div', 'card');
+        const row = el('button', 'app-row');
+        const img = el('img'); img.alt = '';
+        iconFor(a.pid, a.bundleId).then((u) => { if (u) img.src = u; });
+        const names = el('span', 'names');
+        names.append(el('span', 'app', a.name), el('span', 'win', w.title || 'Window'));
+        row.append(img, names);
+        row.addEventListener('click', () => setTarget(a, w));
+        card.append(row);
+        list.append(card);
+      }
+    }
+  }
+}
+
+window.addEventListener('pagehide', () => { if (T.session) termRestore(T.session.id); });
+
 // ---------- start ----------
+document.addEventListener('visibilitychange', () => {
+  if (state.kind !== 'term') return;
+  if (document.hidden) { if (T.ctl) T.ctl.abort(); T.ctl = null; }
+  else termConnect();
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollStatus(); kick(500); } });
 setInterval(() => { if (!document.hidden) pollStatus(); }, 5000);
 
 buildKeys();
+buildTermKeys();
 applySettings();
 updateComposer();
 renderMode();
 fit();
+if (state.kind === 'term' && !state.termId) { state.kind = 'app'; store.set('kind', 'app'); }
+setTermInput(state.settings.termInput);
 renderTarget();
 if (!state.key) showLogin('');
-else { pollStatus(); if (state.target) kick(); else openPicker(); }
+else {
+  pollStatus();
+  if (state.kind === 'term') { enterTermMode(); resumeTerminal(); }
+  else if (state.target) kick();
+  else openPicker();
+}
 })();
 </script>
 </body>

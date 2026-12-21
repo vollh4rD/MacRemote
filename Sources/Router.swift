@@ -31,8 +31,8 @@ final class Router {
         case ("GET", "/"), ("GET", "/index.html"):
             return HTTPResponse(status: 200, headers: [
                 "Content-Type": "text/html; charset=utf-8",
-                "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'unsafe-inline'; "
-                    + "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
+                    + "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
                 "X-Content-Type-Options": "nosniff",
                 "Referrer-Policy": "no-referrer",
             ], body: page)
@@ -48,6 +48,15 @@ final class Router {
         case ("GET", "/apple-touch-icon.png"), ("GET", "/apple-touch-icon-precomposed.png"), ("GET", "/favicon.ico"):
             guard let png = Imaging.touchIconPNG() else { throw RemoteError("Not found", 404) }
             return HTTPResponse(status: 200, headers: ["Content-Type": "image/png", "Cache-Control": "max-age=86400"], body: png)
+        case ("GET", "/vendor/xterm.js"), ("GET", "/vendor/addon-fit.js"), ("GET", "/vendor/xterm.css"):
+            // Bundled open-source libraries (xterm.js, MIT). Public: they contain nothing about this Mac.
+            let name = (r.path as NSString).lastPathComponent
+            guard let url = Bundle.main.url(forResource: (name as NSString).deletingPathExtension,
+                                            withExtension: (name as NSString).pathExtension, subdirectory: "vendor"),
+                  let data = try? Data(contentsOf: url) else { throw RemoteError("Not found", 404) }
+            let type = name.hasSuffix(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8"
+            return HTTPResponse(status: 200, headers: ["Content-Type": type, "Cache-Control": "max-age=86400",
+                                                       "X-Content-Type-Options": "nosniff"], body: data)
         default:
             break
         }
@@ -68,6 +77,49 @@ final class Router {
 
         case ("GET", "/api/apps"):
             return .json(["apps": Windows.appsJSON()])
+
+        // MARK: Terminals (sessions run through the `macremote` agent)
+
+        case ("GET", "/api/terminals"):
+            return .json(["sessions": TerminalHub.shared.list(), "shellIntegration": ShellIntegration.isInstalled])
+
+        case ("GET", "/api/terminals/stream"):
+            guard let id = r.query["id"], TerminalHub.shared.exists(id) else {
+                throw RemoteError("That terminal session has ended.", 404)
+            }
+            let from = Int(r.query["from"] ?? "") ?? -1
+            var response = HTTPResponse(status: 200, headers: [
+                "Content-Type": "text/event-stream; charset=utf-8",
+                "Cache-Control": "no-cache, no-store",
+                "X-Accel-Buffering": "no",
+            ])
+            response.stream = { TerminalHub.shared.subscribe(id: id, from: from, stream: $0) }
+            return response
+
+        case ("POST", "/api/terminals/input"):
+            guard let id = body["id"] as? String, let text = body["data"] as? String else {
+                throw RemoteError("Missing terminal id or data.", 400)
+            }
+            guard text.utf8.count <= 1_000_000 else { throw RemoteError("That's too much to send at once.", 413) }
+            guard TerminalHub.shared.input(id: id, data: Data(text.utf8)) else {
+                throw RemoteError("That terminal session has ended.", 404)
+            }
+            return .ok
+
+        case ("POST", "/api/terminals/resize"):
+            guard let id = body["id"] as? String else { throw RemoteError("Missing terminal id.", 400) }
+            let ok: Bool
+            if (body["restore"] as? Bool) == true {
+                ok = TerminalHub.shared.restore(id: id)
+            } else {
+                guard let cols = (body["cols"] as? NSNumber)?.intValue, let rows = (body["rows"] as? NSNumber)?.intValue,
+                      (10...1000).contains(cols), (3...500).contains(rows) else {
+                    throw RemoteError("Invalid terminal size.", 400)
+                }
+                ok = TerminalHub.shared.resize(id: id, cols: cols, rows: rows)
+            }
+            guard ok else { throw RemoteError("That terminal session has ended.", 404) }
+            return .ok
 
         case ("GET", "/api/icon"):
             guard let pid = pid_t(r.query["pid"] ?? ""), let png = Imaging.appIcon(pid: pid) else {

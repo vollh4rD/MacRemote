@@ -11,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let addressItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let accessibilityItem = NSMenuItem(title: "", action: #selector(openAccessibility), keyEquivalent: "")
     private let screenItem = NSMenuItem(title: "", action: #selector(openScreenRecording), keyEquivalent: "")
+    private let terminalsItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let shellItem = NSMenuItem(title: "Connect New Terminals Automatically", action: #selector(toggleShellIntegration),
+                                       keyEquivalent: "")
     private let awakeItem = NSMenuItem(title: "Keep Display Awake", action: #selector(toggleDisplayAwake), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
 
@@ -22,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Power.preventSystemSleep()
         Power.setDisplayAwake(Settings.keepDisplayAwake)
         startServer()
+        TerminalHub.shared.start()
         // `open MacRemote.app --args -setOpenAtLogin YES|NO` (argument-domain default, not persisted)
         if UserDefaults.standard.object(forKey: "setOpenAtLogin") != nil {
             let on = UserDefaults.standard.bool(forKey: "setOpenAtLogin")
@@ -82,7 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.target = self
             return i
         }
-        for i in [accessibilityItem, screenItem, awakeItem, loginItem] { i.target = self }
+        for i in [accessibilityItem, screenItem, awakeItem, loginItem, shellItem] { i.target = self }
+        terminalsItem.isEnabled = false
 
         menu.addItem(item("About MacRemote", #selector(showAbout)))
         menu.addItem(.separator())
@@ -94,6 +99,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Copy Access Key", #selector(copyKey)))
         menu.addItem(item("Open Remote Page on This Mac", #selector(openLocalPage)))
         menu.addItem(item("Show Activity Log", #selector(showLog)))
+        menu.addItem(.separator())
+        menu.addItem(terminalsItem)
+        menu.addItem(shellItem)
         menu.addItem(.separator())
         menu.addItem(awakeItem)
         menu.addItem(loginItem)
@@ -116,6 +124,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         screenItem.title = screen ? "✓ Screen Recording allowed (live view)" : "⚠︎ Allow Screen Recording… (needed for live view)"
         accessibilityItem.isEnabled = !ax
         screenItem.isEnabled = !screen
+        let count = TerminalHub.shared.list().count
+        terminalsItem.title = count == 0 ? "No terminals connected"
+            : count == 1 ? "1 terminal connected" : "\(count) terminals connected"
+        shellItem.state = ShellIntegration.isInstalled ? .on : .off
         awakeItem.state = Settings.keepDisplayAwake ? .on : .off
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
@@ -147,6 +159,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showLog() {
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MacRemote.log")
         NSWorkspace.shared.open(url)
+    }
+
+    @objc private func toggleShellIntegration() {
+        let result = ShellIntegration.set(!ShellIntegration.isInstalled)
+        if !result.ok {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't change terminal connection"
+            alert.informativeText = result.message
+            NSApp.activate()
+            alert.runModal()
+        }
+        refreshMenu()
     }
 
     @objc private func toggleDisplayAwake() {

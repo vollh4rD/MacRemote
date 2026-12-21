@@ -14,10 +14,55 @@ struct HTTPRequest {
     }
 }
 
+/// A response body that stays open (Server-Sent Events). Writes never block; closes when the client goes away.
+final class HTTPStream {
+    private let connection: NWConnection
+    private let lock = NSLock()
+    private var closed = false
+    private var closeHandlers: [() -> Void] = []
+
+    init(connection: NWConnection) {
+        self.connection = connection
+        // The client never sends anything more on this connection, so any completion here means it went away.
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] _, _, _, _ in self?.close() }
+    }
+
+    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closed }
+
+    func onClose(_ handler: @escaping () -> Void) {
+        lock.lock()
+        if closed { lock.unlock(); handler(); return }
+        closeHandlers.append(handler)
+        lock.unlock()
+    }
+
+    func write(_ text: String) { write(Data(text.utf8)) }
+
+    func write(_ data: Data) {
+        guard !isClosed else { return }
+        connection.send(content: data, completion: .contentProcessed { [weak self] error in
+            if error != nil { self?.close() }
+        })
+    }
+
+    func close() {
+        lock.lock()
+        guard !closed else { lock.unlock(); return }
+        closed = true
+        let handlers = closeHandlers
+        closeHandlers.removeAll()
+        lock.unlock()
+        connection.cancel()
+        handlers.forEach { $0() }
+    }
+}
+
 struct HTTPResponse {
     var status: Int
     var headers: [String: String] = [:]
     var body = Data()
+    /// When set, headers are sent without a length and this is handed the open connection to stream into.
+    var stream: ((HTTPStream) -> Void)? = nil
 
     static func json(_ object: Any, status: Int = 200) -> HTTPResponse {
         let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8)
@@ -130,6 +175,16 @@ final class HTTPServer {
     }
 
     private func send(_ connection: NWConnection, _ response: HTTPResponse) {
+        if let streamer = response.stream {
+            var head = "HTTP/1.1 \(response.status) \(Self.reason(response.status))\r\n"
+            var headers = response.headers
+            headers["Connection"] = "close"
+            for (name, value) in headers { head += "\(name): \(value)\r\n" }
+            head += "\r\n"
+            connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
+            streamer(HTTPStream(connection: connection))
+            return
+        }
         var headers = response.headers
         headers["Content-Length"] = String(response.body.count)
         headers["Connection"] = "close"

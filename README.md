@@ -14,13 +14,18 @@ MacRemote is a small menu-bar app for macOS plus a web app for the iPhone. It's 
   iPhone keyboard works. The keyboard stays up between sends.
 - **Special keys.** ↩ esc ⇥ ⌫ arrows ⌃C ⇧↩ ⌘↩ ⌘A ⌘Z ⌘C ⌘V space PgUp PgDn. Hold ⌫ or an arrow to repeat.
 - **Touch control.** Tap = click, double-tap = double-click, long-press = right-click, one-finger drag = scroll the app.
+- **CLI mode.** Terminal sessions from Ghostty, Terminal, iTerm and more, rendered as real text on the phone and
+  reflowed to its size.
+  - Claude Code / Codex menus become tap buttons.
+  - Works even while the Mac is locked.
 - **Private by design.** The server only listens on `127.0.0.1`, you reach it over [Tailscale](https://tailscale.com),
   and every request needs an access key.
 
 ```
 iPhone Safari ──HTTPS over Tailscale──▶ tailscale serve ──▶ 127.0.0.1:8765 ──▶ MacRemote.app (menu bar)
                                                                                ├─ ScreenCaptureKit: crop of one window → JPEG
-                                                                               └─ Accessibility + CGEvent: focus, paste/type, keys, clicks
+                                                                               ├─ Accessibility + CGEvent: focus, paste/type, keys, clicks
+                                                                               └─ TerminalHub ◀─unix socket─ macremote agent ◀─pty─ zsh / claude / codex
 ```
 
 ## Requirements
@@ -80,9 +85,50 @@ Don't use `tailscale funnel`. That would put the page on the public internet.
   - Whether the keyboard's Return key sends or adds a new line.
   - Live view on/off, and a data saver.
 
+## CLI mode (terminals)
+
+The `macremote` agent sits between your terminal app and your shell. It runs zsh (or a command) inside a
+pseudo-terminal it owns and passes every byte through untouched, so the terminal looks and behaves as before. A copy of
+the output streams to MacRemote, and phone input goes back into the same session. No screen capture and no simulated
+keystrokes are involved, so it **works while the Mac is locked**.
+
+**Connect terminals:**
+- Turn on **Connect New Terminals Automatically** in the MacRemote menu, or run `macremote install-shell`. That adds a
+  small guarded block to the top of `~/.zshrc` and keeps a backup at `~/.zshrc.macremote-backup`. New tabs in Ghostty,
+  Terminal, iTerm, kitty, WezTerm and Alacritty then connect on their own.
+  - Ghostty's and kitty's shell integration is re-loaded inside, so their features keep working.
+  - Skip it for one shell with `MACREMOTE_DISABLE=1`. Undo it with `macremote uninstall-shell`.
+- Or share one session by hand: run `macremote` (wraps your shell) or `macremote claude` (wraps a command).
+- **Not wrapped automatically:** Warp, VS Code/Cursor, JetBrains and the Claude app's terminal. They set up the shell
+  themselves in a way the wrapper can't pass on. Warp tabs, for example, get stuck on "Starting zsh…". Their windows still
+  appear under **Terminal windows (screen view)**.
+
+**On the phone:** ▾ → **Terminals** lists every connected session, with its terminal app, folder and what's running.
+Agents get an **AI** badge (Claude Code, Codex, Gemini, Aider…).
+
+- **Phone fit:** while you're viewing, the session is resized to the phone's columns and rows, so TUIs reflow. The Mac
+  tab shows that narrower layout meanwhile.
+  - It goes back to the Mac's size when you leave, when you type or click on the Mac, or a minute after the phone
+    stops watching. The terminal's automatic replies to the program and mouse movement don't count as using the Mac.
+  - While the Mac has it, the phone shows the Mac's layout at a readable size that you can pan around. Typing, a key,
+    an option button or a tap on the phone takes it back.
+  - The phone always draws at the session's real size, so what you see matches what the program drew.
+- **Typing:**
+  - **Live** (⌨, default): every key goes straight through.
+  - **Compose** (✎): write with autocorrect and dictation. **Send** pastes it as one block and presses Return;
+    **Insert** pastes only.
+- **Keys:** esc ⇥ ⇧⇥ ↑ ↓ ← → ⏎, sticky **ctrl** / **alt** (they apply to the next key you type), ⌃C ⌃D ⌃R ⌃L, 1–4,
+  y n /, ⌫, PgUp PgDn.
+- **Prompt buttons:** when a menu or question is on screen, its answers appear as buttons above the keys:
+  - Numbered menus (`❯ 1. Yes / 2. … / 3. No`) send the number.
+  - Arrow-key menus (`❯ No, exit / Yes, I trust this folder`) move the selection and press Enter.
+  - `[y/N]` questions get Yes / No, and "Esc to cancel / interrupt" gets **Esc**.
+- **Pinch** changes the font size (and so the columns). Swipe to scroll back. Reloading the page, or MacRemote
+  restarting, keeps the recent history: each agent remembers its last 256 KB.
+
 ## Things to know
 
-- **The Mac must be awake and unlocked.** macOS doesn't let apps type into the lock screen. MacRemote keeps the Mac from
+- **The Mac must be awake and unlocked** for the app/window view (not for CLI mode). macOS doesn't let apps type into the lock screen. MacRemote keeps the Mac from
   idle-sleeping. **Keep Display Awake** in its menu also stops the display from sleeping (and therefore locking). That's
   convenient, but it leaves the Mac unlocked wherever it is.
 - A MacBook with the lid closed sleeps unless it's on power with an external display.
@@ -108,8 +154,11 @@ Don't use `tailscale funnel`. That would put the page on the public internet.
 | `Sources/Focus.swift` | Finds the focused field / caret for Cursor view |
 | `Sources/Capture.swift` | Window capture and cropping (ScreenCaptureKit) |
 | `Sources/Input.swift` | Focus, paste/type, keys, clicks, scrolls |
-| `Sources/Support.swift` | Access key, permissions, power, lock state, logging, images |
-| `web/index.html` | The iPhone web app (single file, no dependencies) |
+| `Sources/Support.swift` | Access key, permissions, power, lock state, logging, images, shell hook toggle |
+| `Sources/TerminalHub.swift` | Accepts `macremote` agents on a Unix socket, buffers output, streams sessions (SSE) |
+| `Agent/main.swift` | The `macremote` terminal agent (pty relay, `install-shell` / `uninstall-shell`) |
+| `web/index.html` | The iPhone web app (single file) |
+| `web/vendor/` | xterm.js 6.0 + fit add-on (MIT, see `LICENSE-xterm.txt`) for CLI mode |
 | `Resources/` | App icon and home-screen icon (regenerate with `swift scripts/make-icon.swift`) |
 | `build.sh` | Build, sign, and install |
 
@@ -125,6 +174,10 @@ Don't use `tailscale funnel`. That would put the page on the public internet.
 | `POST /api/click {pid, wid, x, y, button, count}` | Click at window-relative 0–1 coordinates |
 | `POST /api/scroll {pid, wid, x, y, dx, dy}` | Scroll |
 | `POST /api/focus {pid, wid}` | Bring a window to the front |
+| `GET /api/terminals` | Connected terminal sessions, and whether the shell hook is installed |
+| `GET /api/terminals/stream?id=&from=` | Server-Sent Events: `meta`, replayed + live `out` (base64), `live`, `end` |
+| `POST /api/terminals/input {id, data}` | Write to the session, as if typed |
+| `POST /api/terminals/resize {id, cols, rows}` / `{id, restore: true}` | Fit the session to the phone / give it back |
 
 ## License
 

@@ -143,6 +143,32 @@ enum Power {
     static var displayAwake: Bool { displayID != 0 }
 }
 
+/// The `macremote` terminal agent's ~/.zshrc hook (see Agent/main.swift).
+enum ShellIntegration {
+    static var isInstalled: Bool {
+        let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".zshrc").path
+        return (try? String(contentsOfFile: path, encoding: .utf8))?.contains("# >>> macremote >>>") ?? false
+    }
+
+    /// Run `macremote install-shell` / `uninstall-shell`. Returns the helper's message.
+    static func set(_ on: Bool) -> (ok: Bool, message: String) {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/macremote")
+        guard FileManager.default.isExecutableFile(atPath: helper.path) else {
+            return (false, "The macremote helper is missing from the app.")
+        }
+        let process = Process()
+        process.executableURL = helper
+        process.arguments = [on ? "install-shell" : "uninstall-shell"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do { try process.run() } catch { return (false, error.localizedDescription) }
+        process.waitUntilExit()
+        let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return (process.terminationStatus == 0, output.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
 enum Session {
     /// True when the screen is locked or another user has the console; input can't reach apps then.
     static var isLocked: Bool {
