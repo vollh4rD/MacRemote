@@ -39,7 +39,7 @@ final class Router {
         case ("GET", "/manifest.webmanifest"):
             let manifest: [String: Any] = [
                 "name": "MacRemote", "short_name": "MacRemote", "start_url": "/", "display": "standalone",
-                "background_color": "#121317", "theme_color": "#121317",
+                "background_color": "#08090a", "theme_color": "#08090a",
                 "icons": [["src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"]],
             ]
             var response = HTTPResponse.json(manifest)
@@ -119,6 +119,95 @@ final class Router {
                 ok = TerminalHub.shared.resize(id: id, cols: cols, rows: rows)
             }
             guard ok else { throw RemoteError("That terminal session has ended.", 404) }
+            return .ok
+
+        // MARK: Claude mode (the Claude desktop app, read as text)
+
+        case ("GET", "/api/claude"):
+            let state = try await ClaudeApp.shared.read()
+            if r.query["v"] == state.version { return .json(["same": true, "v": state.version]) }
+            var json = state.json
+            json["v"] = state.version
+            json["pid"] = state.pid
+            json["wid"] = state.windowID
+            return .json(json)
+
+        case ("POST", "/api/claude/open"):
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ClaudeApp.bundleID) else {
+                throw RemoteError("The Claude app isn't installed on your Mac.", 404)
+            }
+            try input.ensureReady()
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            Log.info("claude: opened the app")
+            return .ok
+
+        case ("POST", "/api/claude/press"):
+            guard let key = (body["k"] as? NSNumber)?.intValue, let label = body["l"] as? String else {
+                throw RemoteError("Missing button.", 400)
+            }
+            let context = body["ctx"] as? String ?? ""
+            try await input.run { [input] in
+                try input.ensureReady()
+                let claude = ClaudeApp.shared
+                var target = try claude.target(key: key, label: label, context: context)
+                try input.focus(pid: target.pid, windowID: target.windowID)
+                var point = try claude.clickPoint(target.element, pid: target.pid, windowID: target.windowID)
+                // Bringing the window forward and scrolling take a moment. Look again right before clicking.
+                target = try claude.target(key: key, label: label, context: context)
+                point = try claude.clickPoint(target.element, pid: target.pid, windowID: target.windowID)
+                input.click(at: point, right: false, count: 1)
+            }
+            Log.info("claude: pressed a control")
+            return .ok
+
+        case ("POST", "/api/claude/send"):
+            let text = body["text"] as? String ?? ""
+            guard !text.isEmpty || body["enter"] as? Bool == true else { throw RemoteError("Nothing to send.", 400) }
+            guard text.count <= 20_000 else { throw RemoteError("That text is too long (20,000 characters max).", 413) }
+            let enter = body["enter"] as? Bool ?? true
+            let replaceDraft = body["draft"] as? String // the draft the phone showed and wants replaced
+            try await input.run { [input] in
+                try input.ensureReady()
+                let claude = ClaudeApp.shared
+                let state = try claude.readSync()
+                guard let box = state.composer else {
+                    throw RemoteError(state.pid == 0 ? "Claude isn't open on your Mac." : "Claude has no message box on screen right now.", 409)
+                }
+                if !text.isEmpty, !state.draft.isEmpty, state.draft != replaceDraft {
+                    throw RemoteError("There's an unsent draft in Claude's message box on the Mac.", 412)
+                }
+                try input.focus(pid: state.pid, windowID: state.windowID)
+                try claude.focusComposer(box, pid: state.pid, windowID: state.windowID) { input.click(at: $0, right: false, count: 1) }
+                if !text.isEmpty {
+                    if !state.draft.isEmpty { input.chord(0, .maskCommand); usleep(60_000) } // ⌘A: the paste replaces the draft
+                    input.paste(text)
+                }
+                if enter {
+                    usleep(80_000)
+                    input.chord(36)
+                    if !text.isEmpty {
+                        for _ in 0..<30 { usleep(50_000); if claude.draft(of: box).isEmpty { return } }
+                        throw RemoteError("The text is in Claude's message box, but it wasn't sent.", 409)
+                    }
+                }
+            }
+            Log.info("claude: message (\(text.count) chars\(enter ? ", sent" : ""))")
+            return .ok
+
+        case ("POST", "/api/claude/closemenu"):
+            try await input.run { [input] in
+                try input.ensureReady()
+                // Only when a menu is open: with none, Escape would interrupt Claude.
+                let state = try ClaudeApp.shared.readSync()
+                guard state.json["menu"] != nil else { return }
+                try input.focus(pid: state.pid, windowID: state.windowID)
+                input.chord(53)
+            }
+            return .ok
+
+        case ("POST", "/api/claude/scroll"):
+            let toStart = (body["to"] as? String) == "start"
+            try await input.run { try ClaudeApp.shared.scroll(toStart: toStart) }
             return .ok
 
         case ("GET", "/api/icon"):

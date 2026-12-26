@@ -5,7 +5,7 @@ Use the apps on your Mac from your iPhone, from any network. Pick an app, see it
 MacRemote is a small menu-bar app for macOS plus a web app for the iPhone. It's built for the common case of
 *typing into something on your Mac while you're away from it*: a chat, a terminal, an AI assistant.
 
-- **Pick any app or window** from a searchable list with app icons.
+- **One home screen** with three searchable lists: Claude sessions, terminals, and apps with their windows.
 - **Live view that stays readable.** The Mac sends only the part of the window you're looking at, at full sharpness.
   - **Cursor view** follows the text field you're typing in.
   - **Window view** shows everything.
@@ -14,6 +14,8 @@ MacRemote is a small menu-bar app for macOS plus a web app for the iPhone. It's 
   iPhone keyboard works. The keyboard stays up between sends.
 - **Special keys.** ↩ esc ⇥ ⌫ arrows ⌃C ⇧↩ ⌘↩ ⌘A ⌘Z ⌘C ⌘V space PgUp PgDn. Hold ⌫ or an arrow to repeat.
 - **Touch control.** Tap = click, double-tap = double-click, long-press = right-click, one-finger drag = scroll the app.
+- **Claude mode.** The Claude desktop app as readable text: sessions with their status, the conversation, prompts and a
+  message box.
 - **CLI mode.** Terminal sessions from Ghostty, Terminal, iTerm and more, rendered as real text on the phone and
   reflowed to its size.
   - Claude Code / Codex menus become tap buttons.
@@ -25,6 +27,7 @@ MacRemote is a small menu-bar app for macOS plus a web app for the iPhone. It's 
 iPhone Safari ──HTTPS over Tailscale──▶ tailscale serve ──▶ 127.0.0.1:8765 ──▶ MacRemote.app (menu bar)
                                                                                ├─ ScreenCaptureKit: crop of one window → JPEG
                                                                                ├─ Accessibility + CGEvent: focus, paste/type, keys, clicks
+                                                                               ├─ ClaudeApp: the Claude app's window as text (Accessibility)
                                                                                └─ TerminalHub ◀─unix socket─ macremote agent ◀─pty─ zsh / claude / codex
 ```
 
@@ -72,7 +75,10 @@ Don't use `tailscale funnel`. That would put the page on the public internet.
 
 ## Using it
 
-- **Top bar:** the current app (tap to switch), the connection dot, the **Cursor / Window** view switch, and ⋯ settings.
+- **Home:** three lists, **Claude**, **Terminals** and **Apps**, on the bar at the bottom. Tap a row to open it. The arrow
+  at the top left, or a swipe from the left edge, brings you back. The magnifying glass searches the list you're in, and
+  headings fold away when you tap them.
+- **Inside an app:** its window and a box to type in, with the **Cursor / Window** view switch and ⋯ at the top.
 - **Live view:**
   - **Cursor** shows the area around where you're typing, using the focused field and caret that the app reports
     through Accessibility. Chromium/Electron apps (Slack, Teams, Obsidian…) only report this while they're the front
@@ -80,10 +86,51 @@ Don't use `tailscale funnel`. That would put the page on the public internet.
     of the window.
   - Pinching in **Cursor** view sets how close it follows; reset it under ⋯ → *Cursor view zoom*.
   - Pinching in **Window** view zooms into that spot, and two fingers pan.
-- **Settings (⋯):**
-  - Paste vs Type. Paste is instant and keeps line breaks; Type sends keystrokes, for apps that block pasting.
-  - Whether the keyboard's Return key sends or adds a new line.
-  - Live view on/off, and a data saver.
+- **Settings** (the sliders on the home screen, or ⋯ inside something):
+  - What opens after 10 minutes away, and whether the keyboard's Return key sends or adds a new line.
+  - For app windows: Paste vs Type (Paste is instant and keeps line breaks; Type sends keystrokes, for
+    apps that block pasting), live view on/off, and a data saver.
+
+## Claude mode (the Claude desktop app)
+
+MacRemote reads the open Claude window the way a screen reader does and sends it to the phone as text, so there's no
+picture to zoom into. After 10 minutes away it opens to your sessions; change that in Settings.
+
+- **Sessions:** grouped by project, like in the Claude app, with the ones **waiting for you** on top. The circle shows where
+  each one stands:
+
+  | Circle | Means |
+  | --- | --- |
+  | Orange, `!` | Waiting for your answer |
+  | Yellow, half full | Running |
+  | Green, three quarters full | Its pull request is open |
+  | Indigo, tick | Its pull request is merged |
+  | Red, cross | Merge conflicts or a failure |
+  | Dashed | Draft pull request |
+  | Empty | Nothing going on |
+
+  The pencil button starts a new session, **+** starts one in that project, and the two buttons at the top switch between
+  Chat and Code. Opening a session here also opens it on the Mac.
+- **Conversation:** messages, lists, tables, code, the task list and what Claude did, one line each, with lines added
+  and removed. Tap such a line to expand it on the Mac.
+  Claude only keeps nearby messages loaded; the phone keeps the ones it has already shown, and **Show earlier messages**
+  asks for more.
+- **Message box:** the arrow sends. While Claude is working and the box is empty, it's a **Stop** button. If there's an
+  unsent draft on the Mac, MacRemote won't overwrite it: **Edit it here** brings it to the phone.
+- **Prompts:** permission requests, questions and dialogs appear above the message box with their buttons. The plain yes is
+  filled; one that reaches further, like **Always allow**, is outlined and comes last.
+- **⋯ → This conversation:** model, folder and branch menus, and **Read the plan** when the plan is open.
+- **Attachments:** files already attached on the Mac are named above the message box and go along with what you send.
+- **Window button (beside ⋯):** the live picture of the window, for anything text can't show.
+
+How it stays safe: Claude's controls only react to real clicks, so MacRemote brings the window forward, scrolls the
+button into view, and asks macOS what is at that point. It clicks only if that's still the same button, in a prompt with
+the same text the phone showed. Otherwise it tells you to look again. Plain navigation (sessions, Chat/Code, New,
+menus, Stop) is found again by name if the app has redrawn it.
+
+Limits: the Mac must be unlocked, one window is read at a time (the one Claude has in front), and an update to the
+Claude app can change its labels and break parts of this. The live picture keeps working if that happens.
+This is an unofficial project, not made or endorsed by Anthropic.
 
 ## CLI mode (terminals)
 
@@ -101,9 +148,9 @@ keystrokes are involved, so it **works while the Mac is locked**.
 - Or share one session by hand: run `macremote` (wraps your shell) or `macremote claude` (wraps a command).
 - **Not wrapped automatically:** Warp, VS Code/Cursor, JetBrains and the Claude app's terminal. They set up the shell
   themselves in a way the wrapper can't pass on. Warp tabs, for example, get stuck on "Starting zsh…". Their windows still
-  appear under **Terminal windows (screen view)**.
+  appear under **Other terminal windows**, as a live picture.
 
-**On the phone:** ▾ → **Terminals** lists every connected session, with its terminal app, folder and what's running.
+**On the phone:** **Terminals** lists every connected session, with its terminal app, folder and what's running.
 Agents get an **AI** badge (Claude Code, Codex, Gemini, Aider…).
 
 - **Phone fit:** while you're viewing, the session is resized to the phone's columns and rows, so TUIs reflow. The Mac
@@ -128,8 +175,8 @@ Agents get an **AI** badge (Claude Code, Codex, Gemini, Aider…).
 
 ## Things to know
 
-- **The Mac must be awake and unlocked** for the app/window view (not for CLI mode). macOS doesn't let apps type into the lock screen. MacRemote keeps the Mac from
-  idle-sleeping. **Keep Display Awake** in its menu also stops the display from sleeping (and therefore locking). That's
+- **The Mac must be awake and unlocked** for Claude mode and the app/window view (not for CLI mode). macOS hides
+  app windows behind the lock screen and doesn't let apps type into it. MacRemote keeps the Mac from idle-sleeping. **Keep Display Awake** in its menu also stops the display from sleeping (and therefore locking). That's
   convenient, but it leaves the Mac unlocked wherever it is.
 - A MacBook with the lid closed sleeps unless it's on power with an external display.
 - macOS may occasionally ask you to confirm Screen Recording again. Until you click Allow on the Mac, the live view stops,
@@ -155,6 +202,7 @@ Agents get an **AI** badge (Claude Code, Codex, Gemini, Aider…).
 | `Sources/Capture.swift` | Window capture and cropping (ScreenCaptureKit) |
 | `Sources/Input.swift` | Focus, paste/type, keys, clicks, scrolls |
 | `Sources/Support.swift` | Access key, permissions, power, lock state, logging, images, shell hook toggle |
+| `Sources/ClaudeApp.swift` | Claude mode: reads the Claude app's window as text and checks buttons before clicking |
 | `Sources/TerminalHub.swift` | Accepts `macremote` agents on a Unix socket, buffers output, streams sessions (SSE) |
 | `Agent/main.swift` | The `macremote` terminal agent (pty relay, `install-shell` / `uninstall-shell`) |
 | `web/index.html` | The iPhone web app (single file) |
@@ -174,6 +222,10 @@ Agents get an **AI** badge (Claude Code, Codex, Gemini, Aider…).
 | `POST /api/click {pid, wid, x, y, button, count}` | Click at window-relative 0–1 coordinates |
 | `POST /api/scroll {pid, wid, x, y, dx, dy}` | Scroll |
 | `POST /api/focus {pid, wid}` | Bring a window to the front |
+| `GET /api/claude[?v=]` | The Claude window as text: messages, sessions, prompt, menus. `{same: true}` if it's still version `v`. |
+| `POST /api/claude/press {k, l, ctx}` | Click button number `k`, if its label is still `l` and its prompt still `ctx` |
+| `POST /api/claude/send {text, enter, draft}` | Put text in the message box and send it. `draft` is the unsent text to replace. |
+| `POST /api/claude/open`, `/closemenu`, `/scroll {to: start\|end}` | Open the app, close an open menu, load older or newest messages |
 | `GET /api/terminals` | Connected terminal sessions, and whether the shell hook is installed |
 | `GET /api/terminals/stream?id=&from=` | Server-Sent Events: `meta`, replayed + live `out` (base64), `live`, `end` |
 | `POST /api/terminals/input {id, data}` | Write to the session, as if typed |

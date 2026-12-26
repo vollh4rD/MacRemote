@@ -65,6 +65,11 @@ final class InputController {
         return DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     }
 
+    static func windowID(of window: AXUIElement) -> CGWindowID {
+        var id: CGWindowID = 0
+        return _AXUIElementGetWindow(window, &id) == .success ? id : 0
+    }
+
     private func focusedWindowID(_ axApp: AXUIElement) -> CGWindowID? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &value) == .success,

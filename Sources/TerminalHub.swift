@@ -359,16 +359,22 @@ final class TerminalHub {
     private static func owningApp(of pid: pid_t) -> (pid: pid_t, name: String, bundleId: String)? {
         var current = pid
         for _ in 0..<12 {
-            var info = proc_bsdinfo()
-            let n = proc_pidinfo(current, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
-            guard n == Int32(MemoryLayout<proc_bsdinfo>.size) else { return nil }
-            let parent = pid_t(info.pbi_ppid)
-            guard parent > 1 else { return nil }
+            guard let parent = parent(of: current), parent > 1 else { return nil }
             if let app = NSRunningApplication(processIdentifier: parent), app.activationPolicy == .regular {
                 return (parent, app.localizedName ?? "Terminal", app.bundleIdentifier ?? "")
             }
             current = parent
         }
         return nil
+    }
+
+    /// sysctl rather than proc_pidinfo: a tab's shell is started by `login`, which runs as root, and proc_pidinfo may not
+    /// look at other users' processes.
+    private static func parent(of pid: pid_t) -> pid_t? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        return info.kp_eproc.e_ppid
     }
 }

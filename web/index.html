@@ -7,238 +7,411 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MacRemote">
-<meta name="theme-color" content="#121317">
+<meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#08090a" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>MacRemote</title>
 <style>
+/* One system: 4 surface levels, 4 corner sizes, 6 text sizes (12, 13, 15, 16, 20, 28), hairlines instead of boxes, and
+   one accent. Colour is for status only. Nothing to tap is under 44px, even where it's drawn smaller. */
 :root {
-  --bg: #f2f2f7; --panel: #fff; --text: #111114; --muted: #6c6c74; --line: rgba(0,0,0,.09);
-  --accent: #0a7cff; --key: #e4e4ea; --danger: #e5484d; --warn: #f5a524; --ok: #2fbf71; --termbg: #ffffff;
+  --bg: #fbfbfc; --l1: #fff; --l2: #f1f2f5; --l3: #fff; --l4: #e4e5ea;
+  --text: #1b1c1f; --text2: #3c4149; --muted: #5d6169; --faint: #8f949d; --line: rgba(0,0,0,.09); --line2: rgba(0,0,0,.17);
+  --accent: #5e6ad2; --link: #4d59c2; --yellow: #b98500; --orange: #c74a12; --green: #1b7f37; --red: #c13535; --blue: #2b7fd4;
+  --shade: rgba(20,21,26,.32); --lift: 0 8px 28px rgba(0,0,0,.14);
+  --r-s: 6px; --r: 8px; --r-l: 12px; --r-pill: 30px;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #121317; --panel: #1c1d22; --text: #f2f2f5; --muted: #8d8d96; --line: rgba(255,255,255,.08); --key: #2b2c33;
-    --termbg: #0d0e12; }
+  :root { --bg: #08090a; --l1: #0f1011; --l2: #18191b; --l3: #191a1b; --l4: #28282c;
+    --text: #f7f8f8; --text2: #d0d6e0; --muted: #8a8f98; --faint: #62666d; --line: rgba(255,255,255,.08); --line2: rgba(255,255,255,.16);
+    --accent: #5e6ad2; --link: #949eff; --yellow: #f0bf00; --orange: #fc7840; --green: #3fb95b; --red: #f0686a; --blue: #4ea7fc;
+    --shade: rgba(0,0,0,.6); --lift: 0 8px 32px rgba(0,0,0,.6); }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; overscroll-behavior: none;
-  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
-button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
-button:disabled { opacity: .5; }
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; letter-spacing: -.011em;
+  -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+button { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+button:disabled { opacity: .45; }
+h1, h2, h3, h4 { margin: 0; font-weight: 590; letter-spacing: -.02em; }
+::placeholder { color: var(--muted); opacity: 1; }
 [hidden] { display: none !important; }
+/* Drawn inside the control, so rows and scrollers can't clip it. */
+:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; border-radius: var(--r-s); }
+[tabindex="-1"]:focus { outline: none; }
 
-#app { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+/* Status circles. The shape says it too, not just the colour. */
+.st { display: grid; place-items: center; flex: none; width: 18px; height: 18px; color: var(--faint); }
+.st svg { width: 16px; height: 16px; display: block; }
+.st.run { color: var(--yellow); } .st.wait { color: var(--orange); } .st.done { color: var(--accent); }
+.st.review { color: var(--green); } .st.fail { color: var(--red); } .st.ok { color: var(--green); }
 
-header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
-.pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 48px; padding: 0 12px 0 8px;
-  border-radius: 14px; background: var(--panel); border: 1px solid var(--line); text-align: left; }
-.pick img { width: 30px; height: 30px; flex: none; }
-.names { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-.names .app { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.names .win { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pick svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
-.dot { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
-.dot.ok { background: var(--ok); } .dot.bad { background: var(--danger); }
-.icon-btn { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none;
-  background: var(--panel); border: 1px solid var(--line); }
-.icon-btn svg { width: 21px; height: 21px; }
-.icon-btn[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; }
+/* Two pages side by side: the lists (home) and what you opened (detail). */
+#app { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); }
+#pages { position: relative; flex: 1; min-height: 0; }
+.page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg);
+  transition: transform .28s cubic-bezier(.32,.72,0,1), opacity .28s, visibility 0s .28s; }
+#app:not(.inside) #home, #app.inside #detail { transition-delay: 0s; }
+#detail { transform: translateX(100%); visibility: hidden; }
+#app.inside #detail { transform: none; visibility: visible; }
+#app.inside #home { transform: translateX(-22%); opacity: .4; visibility: hidden; }
+#app.still .page { transition: none; }
+#offline { flex: none; padding: 6px 16px; text-align: center; font-size: 13px; font-weight: 510; color: var(--red);
+  border-bottom: 1px solid var(--line); }
+#banner { flex: none; margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: var(--r); font-size: 13px; color: var(--text2);
+  background: var(--l1); }
+.icon-btn { flex: none; width: 44px; height: 44px; border-radius: var(--r); display: grid; place-items: center; color: var(--muted); }
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn:active { background: var(--l2); }
 
-#banner { margin: 0 10px 8px; padding: 9px 12px; border-radius: 12px; font-size: 14px;
-  background: color-mix(in srgb, var(--warn) 20%, var(--panel)); }
+/* Home */
+.top { display: flex; align-items: flex-end; padding: 10px 6px 8px 16px; }
+.where { flex: 1; min-width: 0; }
+.where .mac { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.028em; }
+#searchBar { display: flex; align-items: center; gap: 4px; padding: 0 6px 8px 16px; }
+.search { flex: 1; min-width: 0; height: 44px; border-radius: var(--r); border: 1px solid var(--line2); background: var(--l1); color: var(--text);
+  padding: 0 12px; font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+.search:focus { outline: none; border-color: var(--link); }
+.pills { display: flex; gap: 6px; padding: 0 16px; }
+/* Drawn 32px tall, tapped at 44. */
+.pills button { height: 44px; display: flex; align-items: center; font-size: 13px; font-weight: 510; color: var(--muted); }
+.pills button span { height: 32px; padding: 0 12px; display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); }
+.pills button.on { color: var(--text); } .pills button.on span { background: var(--l2); border-color: var(--line2); }
+#list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 0 0 calc(env(safe-area-inset-bottom) + 96px); }
+.group { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; height: 44px; padding: 0 6px 0 16px; background: var(--bg); }
+.group .fold { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 7px; text-align: left; font-size: 13px; font-weight: 510; color: var(--text2); }
+.group .fold > span:first-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group .n { color: var(--muted); font-weight: 400; }
+.group .fold svg { flex: none; width: 12px; height: 12px; color: var(--faint); } .fold svg { transition: transform .15s; }
+.fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.group .icon-btn svg { width: 18px; height: 18px; }
+.row { display: flex; align-items: flex-start; gap: 11px; width: 100%; min-height: 48px; padding: 9px 16px; text-align: left; }
+.row:active, .menu-row:active, .srow:active { background: var(--l2); }
+.row.current { background: var(--l1); box-shadow: inset 2px 0 0 var(--accent); }
+.row > .st { margin-top: 1px; } .row.one { padding-top: 13px; padding-bottom: 13px; }
+.row img { width: 28px; height: 28px; flex: none; margin-top: 3px; } .row.one img { margin-top: -4px; }
+.line { display: flex; align-items: center; } .line:has(.current) { background: var(--l1); } .line .row { flex: 1; min-width: 0; } .line .fold { margin-right: 6px; } .line .fold svg { width: 14px; height: 14px; }
+.glyph { flex: none; width: 28px; height: 28px; margin-top: 3px; display: grid; place-items: center; border-radius: 7px; background: var(--l2); border: 1px solid var(--line2); color: var(--muted); } .glyph svg { width: 16px; height: 16px; }
+.row.child { min-height: 44px; padding-left: 55px; font-size: 15px; color: var(--text2); align-items: center; }
+.names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.names .t { font-weight: 510; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.names .s { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.names .s.wait { color: var(--orange); }
+.tag { display: inline-block; margin-left: 7px; padding: 0 6px; border: 1px solid var(--line2); border-radius: var(--r-pill); font-size: 12px; font-weight: 510;
+  color: var(--muted); vertical-align: 1px; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 56px 32px; text-align: center; color: var(--text2); white-space: pre-line; }
+.empty.small { display: block; color: var(--muted); padding: 4px 16px 16px; text-align: left; font-size: 13px; }
+.ghost { display: flex; align-items: center; gap: 11px; height: 48px; padding: 0 16px; }
+.ghost::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--l2); }
+.ghost::after { content: ""; height: 12px; width: var(--w, 60%); border-radius: var(--r-s); background: var(--l2); }
+.ghost { animation: breathe 1.4s ease-in-out infinite alternate; } @keyframes breathe { to { opacity: .45; } }
+#tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; gap: 10px; pointer-events: none;
+  padding: 20px 16px calc(env(safe-area-inset-bottom) + 12px); background: linear-gradient(transparent, var(--bg) 62%); }
+#app.kb #tabbar { display: none; }
+#tabs { display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line2); border-radius: var(--r-pill); background: var(--l3); box-shadow: var(--lift); pointer-events: auto; }
+#tabs button { min-width: 84px; height: 48px; padding: 0 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 26px; font-size: 12px; font-weight: 510; line-height: 1.1; color: var(--muted); }
+#tabs button svg { width: 20px; height: 20px; } #tabs button.on { background: var(--l4); color: var(--text); }
+#newBtn { flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; box-shadow: var(--lift); pointer-events: auto; }
+#newBtn svg { width: 22px; height: 22px; }
 
-#view { position: relative; flex: 1; min-height: 0; margin: 0 10px; border-radius: 14px; overflow: hidden;
-  background: var(--panel); border: 1px solid var(--line); touch-action: none; }
+/* Detail: the bar at the top */
+#bar { flex: none; display: flex; align-items: center; min-height: 52px; padding: 0 6px 0 2px; border-bottom: 1px solid var(--line); }
+#app.tight #bar { min-height: 44px; }
+#backBtn { color: var(--text2); }
+#bar .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0 4px 0 2px; }
+#bar .title img { width: 26px; height: 26px; flex: none; }
+#pickName { font-size: 15px; line-height: 1.3; letter-spacing: -.011em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pickWin { font-size: 13px; line-height: 1.3; color: var(--muted); display: flex; align-items: center; gap: 5px; min-width: 0; }
+#pickWin span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pickWin .st, #pickWin .st svg { width: 13px; height: 13px; } #pickWin.wait { color: var(--orange); font-weight: 510; }
+#modeBtn.named { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; font-size: 13px; font-weight: 510; }
+#modeBtn.named svg { width: 18px; height: 18px; }
+
+#view { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
 #frame { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; display: block;
   transform-origin: 0 0; will-change: transform;
   pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.icon-btn.mode-btn { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 12px 0 10px;
-  font-size: 14px; font-weight: 600; }
-.icon-btn.mode-btn svg { width: 19px; height: 19px; }
-#placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center;
-  color: var(--muted); font-size: 15px; white-space: pre-line; }
+#placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); white-space: pre-line; }
 .tapfx { position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none;
   border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent);
   animation: tap .45s ease-out forwards; z-index: 5; }
 @keyframes tap { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 
-/* Bottom dock: special keys + text box. Sits right above the iPhone keyboard when it's open. */
-#dock { flex: none; margin-top: 8px; background: var(--panel); border-top: 1px solid var(--line);
-  padding: 0 0 env(safe-area-inset-bottom); }
+/* Buttons: plain, one filled per view for the main answer, red text for the ones that remove something, and an outlined
+   one for answers that go further than this once. */
+.btn, .act, #chips button, #claude .more { min-height: 44px; padding: 8px 14px; border-radius: var(--r); font-size: 15px; font-weight: 510;
+  background: var(--l2); border: 1px solid var(--line2); color: var(--text); }
+.btn.primary, .act.main, #chips button.main { background: var(--accent); border-color: transparent; color: #fff; }
+.act.danger, .btn.danger { color: var(--red); }
+.act.broad { background: none; font-weight: 400; }
+.btn:active, .act:active { filter: brightness(1.12); }
+.text-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; color: var(--link); font-weight: 510; }
+
+/* Fades the right edge while there's more to scroll to (see edgeFade). */
+.cut { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+
+/* Bottom of the detail page: prompt, keys and the message box. Sits right above the iPhone keyboard when it's open. */
+#dock { flex: none; padding: 0 0 env(safe-area-inset-bottom); background: var(--bg); }
 #app.kb #dock { padding-bottom: 0; }
-.keyrow { display: flex; gap: 6px; overflow-x: auto; padding: 7px 8px 0; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+.keyrow { display: flex; gap: 5px; overflow-x: auto; padding: 4px 12px 0; scrollbar-width: none; }
 .keyrow::-webkit-scrollbar { display: none; }
-.keyrow button { flex: none; min-width: 42px; height: 34px; padding: 0 10px; border-radius: 8px; background: var(--key);
-  font-size: 15px; font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
-.keyrow button.pressed, .keyrow button.on { background: var(--accent); color: #fff; }
+.keyrow button { position: relative; isolation: isolate; flex: none; min-width: 44px; height: 44px; padding: 0 11px; font-size: 13px; font-weight: 510; color: var(--text2); white-space: nowrap; }
+.keyrow button::before { content: ""; position: absolute; inset: 4px 0; z-index: -1; border: 1px solid var(--line2); border-radius: var(--r-s); background: var(--l2); }
+.keyrow button.pressed::before, .keyrow button.on::before { background: var(--accent); border-color: transparent; }
+.keyrow button.pressed, .keyrow button.on { color: #fff; }
+
+#composer { padding: 6px 12px 10px; }
+.field { display: flex; align-items: flex-end; border: 1px solid var(--line2); border-radius: var(--r-l); background: var(--l1); }
+.field:focus-within { border-color: color-mix(in srgb, var(--link) 75%, var(--line2)); }
+#text { flex: 1; min-width: 0; min-height: 46px; max-height: 150px; resize: none; border: 0; outline: none; background: none; color: var(--text);
+  padding: 12px 4px 11px 14px; font: inherit; font-size: 16px; line-height: 1.4; }
+#inputModeBtn:not([hidden]) ~ #text { padding-left: 0; }
+#liveBtn { flex: 1; min-width: 0; height: 46px; padding: 0 4px; text-align: left; font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.round { position: relative; isolation: isolate; flex: none; width: 44px; height: 46px; display: grid; place-items: center; color: var(--muted); }
+.round svg { width: 18px; height: 18px; }
+.round.primary { color: #fff; }
+.round.primary::before { content: ""; position: absolute; inset: 7px 6px; z-index: -1; border-radius: 50%; background: var(--accent); transition: background .15s; }
+.round.primary:disabled { opacity: 1; color: var(--muted); } .round.primary:disabled::before { background: var(--l4); }
+.round.pressed { opacity: .7; }
+.round.busy svg { opacity: 0; }
+.round.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor;
+  border-right-color: transparent; animation: spin .7s linear infinite; }
+.round.done { color: var(--green); } .round.primary.done { color: #fff; } .round.primary.done::before { background: #1b7f37; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* CLI mode */
-#term { position: absolute; inset: 0; padding: 6px 4px 4px 6px; background: var(--termbg); }
+#term { position: absolute; inset: 0; padding: 8px 6px 4px 10px; background: var(--bg); }
 #term .term-fit, #term .term-stage { width: 100%; height: 100%; overflow: hidden; }
 #term .xterm { height: 100%; }
+#term .xterm .xterm-viewport { background-color: var(--bg); } /* xterm.css paints it black below the last row */
 #term .xterm.scaled { transform-origin: 0 0; }
 /* The Mac is using the session at its own size: shown smaller, and you can pan around it. */
 #term .term-fit.panning { overflow: auto; overscroll-behavior: contain; }
 #term .term-fit.panning .xterm { pointer-events: none; }
 #termNote { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 20px);
-  padding: 8px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
-  white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-#chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 8px 0; scrollbar-width: none; }
+  min-height: 44px; padding: 8px 16px; border-radius: var(--r-pill); background: var(--accent); color: #fff; font-weight: 510;
+  white-space: nowrap; box-shadow: var(--lift); }
+#chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none; border-top: 1px solid var(--line); }
 #chips::-webkit-scrollbar { display: none; }
-#chips button { flex: none; height: 36px; max-width: 78vw; padding: 0 14px; border-radius: 18px; font-weight: 600; font-size: 14.5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--text);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
-#chips button.pressed { background: var(--accent); color: #fff; }
-#liveBtn { flex: 1; min-width: 0; height: 40px; border-radius: 20px; padding: 0 14px; text-align: left; color: var(--muted);
-  background: var(--bg); border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.tabs { margin: 0 0 10px; }
-.section-title { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 16px 4px 0; text-transform: uppercase;
-  letter-spacing: .04em; }
-.empty.small { padding: 12px 6px 4px; text-align: left; font-size: 14px; }
-.badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; font-size: 11px; font-weight: 700;
-  vertical-align: 1px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+#chips button { flex: none; max-width: 78vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chips button.pressed { filter: brightness(1.2); }
 
-#composer { display: flex; align-items: flex-end; gap: 6px; padding: 7px 8px 8px; }
-#text { flex: 1; min-width: 0; min-height: 40px; resize: none; border: 1px solid var(--line); border-radius: 20px;
-  padding: 9px 14px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.35;
-  max-height: 140px; outline: none; }
-#text:focus { border-color: var(--accent); }
-.round { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-  transition: transform .1s, background .2s, opacity .2s; }
-.round svg { width: 20px; height: 20px; }
-.round.pressed { transform: scale(.9); }
-.round.primary { background: var(--accent); color: #fff; }
-.round.secondary { background: var(--key); color: var(--text); }
-.round:disabled { opacity: .35; }
-.round.busy svg { opacity: 0; }
-.round.busy::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; border: 2.5px solid currentColor;
-  border-right-color: transparent; animation: spin .7s linear infinite; }
-.round.done { background: var(--ok); color: #fff; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.btn { height: 40px; padding: 0 15px; border-radius: 20px; font-weight: 600; flex: none; }
-.btn.primary { background: var(--accent); color: #fff; }
-.btn.secondary { background: var(--key); }
+/* Claude mode: a page of text. What you wrote is a card, what Claude did is a line of activity, and what it says is plain text. */
+#claude { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; touch-action: pan-y;
+  padding: 16px 16px 20px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; font-size: 16px; line-height: 1.5; color: var(--text2); }
+#claude .msg { margin: 0 0 12px; overflow-wrap: anywhere; }
+#claude .msg.acted { margin-bottom: 0; } #claude .msg.acted + .msg:not(.acted) { margin-top: 12px; }
+#claude .msg.user { margin: 20px 0 16px; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--l1); color: var(--text); }
+#claude .msg.user:first-child { margin-top: 0; }
+#claude .who { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-size: 13px; font-weight: 510; color: var(--muted); }
+#claude .who i { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--blue)); }
+.blocks > * { margin: 0 0 10px; } .blocks > *:last-child { margin-bottom: 0; }
+.blocks strong, .blocks h3, .blocks h4 { color: var(--text); font-weight: 590; }
+.blocks h3 { font-size: 20px; line-height: 1.3; margin-top: 18px; } .blocks h4 { font-size: 16px; line-height: 1.35; margin-top: 16px; letter-spacing: -.011em; }
+.blocks > h3:first-child, .blocks > h4:first-child { margin-top: 0; }
+.blocks code { font: .86em ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; background: var(--l2); border: 1px solid var(--line); padding: 1px 5px; border-radius: var(--r-s); }
+.blocks pre { font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; color: var(--text2); background: var(--l1); border: 1px solid var(--line);
+  border-radius: var(--r); padding: 10px 12px; overflow-x: auto; white-space: pre; overflow-wrap: normal; touch-action: pan-x pan-y; }
+.blocks a { color: var(--link); text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 3px; }
+.blocks .li { display: flex; gap: 9px; margin-bottom: 6px; } .blocks .li > .m { flex: none; min-width: 12px; color: var(--muted); }
+.blocks .li > .blocks { flex: 1; min-width: 0; } .blocks .li .blocks > * { margin-bottom: 6px; }
+.blocks .tbl { overflow-x: auto; touch-action: pan-x pan-y; border: 1px solid var(--line); border-radius: var(--r); }
+.blocks table { border-collapse: collapse; font-size: 15px; line-height: 1.4; overflow-wrap: normal; }
+.blocks td { padding: 8px 12px; border-top: 1px solid var(--line); min-width: 90px; max-width: 260px; vertical-align: top; }
+.blocks tr:first-child td { border-top: 0; font-size: 13px; font-weight: 510; color: var(--muted); }
+.blocks .tool { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin: 0; padding: 4px 0; text-align: left;
+  font-size: 13px; line-height: 1.35; color: var(--muted); }
+.blocks .tool svg { flex: none; width: 16px; height: 16px; color: var(--faint); }
+/* The thread between neighbouring lines of activity. */
+.tool + .tool::before, .acted + .acted .tool:first-child::before { content: ""; position: absolute; left: 7.5px; top: -11px; height: 22px; width: 1px; background: var(--line2); }
+.tool b { font-weight: 510; } .tool .add { color: var(--green); } .tool .del { color: var(--red); }
+.tool .add, .tool .del { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.blocks .todo { display: flex; gap: 9px; font-size: 15px; padding: 3px 0; } .blocks .todo.done { color: var(--muted); }
+.blocks .todo .st { margin-top: 2px; } .blocks .todo.now { color: var(--text); font-weight: 510; }
+.blocks .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.blocks .choice { display: flex; gap: 10px; width: 100%; min-height: 44px; margin: 0 0 6px; padding: 10px 12px; border-radius: var(--r); text-align: left; font-size: 15px; line-height: 1.45;
+  border: 1px solid var(--line); color: var(--text); }
+.blocks .choice::before { content: ""; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.blocks .choice.on { border-color: var(--link); background: color-mix(in srgb, var(--accent) 12%, transparent); } .blocks .choice.on::before { border: 5px solid var(--link); }
+.waiting { opacity: .45; pointer-events: none; }
+#claude .more { display: block; margin: 0 auto 16px; font-size: 13px; }
+#claude .gap { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+#claude .notice { min-height: 100%; padding: 20px; justify-content: center; font-size: 15px; }
+#claude .working { display: flex; align-items: center; gap: 9px; min-height: 44px; color: var(--muted); font-size: 13px; }
+#claude .working .st { animation: spin 2.4s linear infinite; }
 
-.sheet { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: flex-end;
-  background: rgba(0,0,0,.4); }
-.sheet .panel { background: var(--bg); border-radius: 18px 18px 0 0; max-height: 88%; display: flex; flex-direction: column;
-  padding-bottom: env(safe-area-inset-bottom); }
-.sheet .head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 8px; }
-.sheet h2 { font-size: 18px; margin: 0; flex: 1; }
-.sheet .close { color: var(--accent); font-weight: 600; padding: 6px 4px; }
-.sheet .body { overflow-y: auto; padding: 4px 12px 18px; -webkit-overflow-scrolling: touch; }
-.search { width: 100%; height: 40px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel);
-  color: var(--text); padding: 0 12px; font: inherit; font-size: 16px; outline: none; margin-bottom: 4px; }
-.card { background: var(--panel); border-radius: 14px; margin-top: 8px; overflow: hidden; }
-.app-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; }
-.app-row img { width: 34px; height: 34px; flex: none; }
-.app-row.current .app::after { content: "  •  current"; color: var(--accent); font-weight: 500; font-size: 13px; }
-.win-row { display: block; width: 100%; text-align: left; padding: 10px 12px 10px 58px; border-top: 1px solid var(--line);
-  font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.win-row .dim { color: var(--muted); }
-.empty { color: var(--muted); text-align: center; padding: 28px 12px; }
+/* What Claude is asking, in a card over the message box. --h is the height above the keyboard (see fit). The answers stay in
+   view while a long question scrolls behind them. */
+#cprompt { max-height: calc(var(--h, 100vh) * .46); margin: 0 12px 2px; overflow-y: auto; padding: 14px 14px 0; border: 1px solid var(--line2); border-radius: var(--r-l);
+  background: var(--l3); box-shadow: var(--lift); font-size: 15px; line-height: 1.45; }
+#cprompt > :last-child { margin-bottom: 14px; }
+#cprompt > .acts:last-child { position: sticky; bottom: 0; margin: 0; padding: 4px 0 14px; background: var(--l3); }
+/* Never let someone allow a command without seeing that there's more of it. */
+#cprompt.below > .acts:last-child::before { content: "↓ Scroll to read it all"; position: absolute; left: 0; right: 0; bottom: 100%;
+  padding: 22px 0 4px; text-align: center; font-size: 13px; font-weight: 510; color: var(--link); pointer-events: none;
+  background: linear-gradient(transparent, var(--l3) 55%); }
+#cprompt .act { flex: 1 1 auto; } #cprompt .act.broad { flex-basis: 100%; }
+#app.tight #cprompt { max-height: calc(var(--h, 100vh) * .5); padding-top: 9px; }
+#app.tight #cprompt > :last-child { margin-bottom: 9px; } #app.tight #cprompt > .acts:last-child { margin: 0; padding-bottom: 9px; }
+@media (min-width: 560px) { #cprompt .act.broad { flex-basis: auto; } }
+#cdraft { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 16px; font-size: 13px; color: var(--muted); }
+#cdraft span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.setting { background: var(--panel); border-radius: 14px; padding: 12px; margin-top: 10px; }
-.setting .label { font-weight: 600; }
-.setting .hint { font-size: 13px; color: var(--muted); margin: 2px 0 10px; }
-.seg { display: flex; background: var(--key); border-radius: 10px; padding: 2px; }
-.seg button { flex: 1; padding: 7px 8px; border-radius: 8px; font-size: 14.5px; }
-.seg button.on { background: var(--panel); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-.facts { font-size: 14px; line-height: 1.6; }
-.facts .bad { color: var(--danger); } .facts .good { color: var(--ok); }
-.link-btn { color: var(--danger); font-weight: 600; padding: 12px; width: 100%; }
+/* Panels that slide up */
+.sheet { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: flex-end; background: var(--shade); animation: fade .18s; }
+.sheet .panel { display: flex; flex-direction: column; max-height: 88%; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line2);
+  border-radius: 16px 16px 0 0; background: var(--l3); animation: rise .26s cubic-bezier(.32,.72,0,1); }
+.sheet .panel::before { content: ""; align-self: center; width: 36px; height: 4px; margin: 7px 0 0; border-radius: 2px; background: var(--line2); }
+@keyframes fade { from { opacity: 0; } } @keyframes rise { from { transform: translateY(40%); opacity: 0; } }
+.sheet .head { display: flex; align-items: center; padding: 2px 6px 0 16px; }
+.sheet h2 { flex: 1; font-size: 15px; letter-spacing: -.011em; }
+.sheet .body { overflow-y: auto; padding: 4px 0 20px; -webkit-overflow-scrolling: touch; }
+#cplanText { padding: 4px 16px; color: var(--text2); font-size: 16px; line-height: 1.5; }
+.card-title { padding: 18px 16px 6px; font-size: 13px; font-weight: 510; color: var(--muted); } .card-title:first-child { padding-top: 6px; }
+.menu-row, .srow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 9px 16px; text-align: left; }
+.menu-row .v, .srow .v { margin-left: auto; min-width: 0; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.menu-row .k { flex: none; }
+.menu-row .tick { margin-left: auto; width: 18px; height: 18px; color: var(--link); }
+.srow.stack { flex-direction: column; align-items: stretch; gap: 8px; } .srow .st { margin-left: auto; } .srow .st + .v { margin-left: 0; }
+.srow .what { flex: 1; min-width: 0; } .srow .hint { font-size: 13px; color: var(--muted); }
+.seg { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--r); background: var(--l2); }
+.seg button { flex: 1; min-height: 44px; padding: 4px 8px; border-radius: var(--r-s); font-weight: 510; color: var(--muted); }
+.seg button.on { background: var(--l4); color: var(--text); }
+.switch { flex: none; position: relative; width: 52px; height: 44px; }
+.switch::before { content: ""; position: absolute; inset: 9px 4px; border-radius: 13px; background: var(--faint); transition: background .16s; }
+.switch::after { content: ""; position: absolute; left: 7px; top: 12px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .16s; }
+.switch[aria-checked="true"]::before { background: var(--accent); } .switch[aria-checked="true"]::after { transform: translateX(18px); }
+#forgetBtn { color: var(--red); font-weight: 510; }
 
-#login { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; align-items: center; justify-content: center;
-  padding: 24px; }
-#login .box { width: 100%; max-width: 380px; }
-#login h1 { font-size: 26px; margin: 0 0 8px; }
-#login p { color: var(--muted); margin: 0 0 18px; }
-#login input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
-  color: var(--text); padding: 0 14px; font: 16px ui-monospace, "SF Mono", Menlo, monospace; outline: none; }
-#login input:focus { border-color: var(--accent); }
-#login .btn { width: 100%; margin-top: 12px; height: 48px; border-radius: 12px; }
-#loginError { color: var(--danger); font-size: 14px; margin-top: 10px; min-height: 1.2em; }
+#login { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
+#login .box { width: 100%; max-width: 340px; }
+#login img { display: block; width: 52px; height: 52px; margin: 0 0 20px; border-radius: 12px; }
+#login h1 { font-size: 20px; margin: 0 0 6px; }
+#login p { color: var(--text2); margin: 0 0 22px; } #login p b { color: var(--text); font-weight: 510; }
+#login label { display: block; font-size: 13px; font-weight: 510; margin: 0 0 6px; }
+#login .search { width: 100%; font: 16px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; }
+#login .btn { width: 100%; margin-top: 10px; }
+#loginError { color: var(--red); font-size: 13px; margin-top: 10px; min-height: 1.4em; }
 
-#toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%);
-  background: rgba(28,28,32,.94); color: #fff; padding: 9px 14px; border-radius: 12px; font-size: 14px; max-width: 90%;
-  text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 40; }
-#toast.show { opacity: 1; }
+#toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 60px); transform: translate(-50%, -6px); width: max-content; max-width: min(92%, 420px);
+  padding: 10px 14px; border: 1px solid rgba(255,255,255,.14); border-radius: var(--r); background: #1f2023; color: #f7f8f8; font-size: 13px; font-weight: 510;
+  text-align: center; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; z-index: 40; box-shadow: var(--lift); }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.covered #toast { top: calc(env(safe-area-inset-top) + 8px); } /* clear of the open panel's title */
+@media (prefers-reduced-motion: reduce) {
+  .page, .sheet, .sheet .panel, .ghost, #toast { transition: none; animation: none; }
+  #claude .working .st { animation-duration: 8s; }
+}
 </style>
 </head>
 <body>
 <div id="app">
-  <header>
-    <button class="pick" id="pickBtn" aria-label="Choose the app to control">
-      <img id="pickIcon" alt="" hidden>
-      <span class="names"><span class="app" id="pickName">Choose an app</span><span class="win" id="pickWin">Tap to pick what to control</span></span>
-      <span class="dot" id="dot" title="Connection"></span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-    <button class="icon-btn mode-btn" id="modeBtn" aria-label="View mode"></button>
-    <button class="icon-btn" id="settingsBtn" aria-label="Settings">
-      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
-    </button>
-  </header>
-  <div id="banner" hidden></div>
-  <main id="view">
-    <img id="frame" alt="Live view of the selected Mac window">
-    <div id="placeholder"></div>
-    <div id="term" hidden></div>
-    <button type="button" id="termNote" hidden></button>
-  </main>
-  <div id="dock">
-    <div id="chips" role="toolbar" aria-label="Answers for the prompt on screen" hidden></div>
-    <div id="keys" class="keyrow" role="toolbar" aria-label="Special keys"></div>
-    <div id="tkeys" class="keyrow" role="toolbar" aria-label="Terminal keys" hidden></div>
-    <form id="composer" autocomplete="off">
-      <button type="button" class="round secondary" id="inputModeBtn" hidden></button>
-      <button type="button" id="liveBtn" hidden>Tap to type in the terminal…</button>
-      <textarea id="text" rows="1" placeholder="Type for the Mac app…" enterkeyhint="send" autocapitalize="sentences" spellcheck="true"></textarea>
-      <button type="button" class="round secondary" id="insertBtn" title="Insert (without Return)" aria-label="Insert the text without pressing Return">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5M5 19.5h14"/></svg>
-      </button>
-      <button type="button" class="round primary" id="sendBtn" title="Send (text + Return)" aria-label="Send"></button>
-    </form>
-  </div>
-</div>
-
-<div class="sheet" id="picker" hidden>
-  <div class="panel">
-    <div class="head"><h2>Control what?</h2><button class="close" data-close>Done</button></div>
-    <div class="body">
-      <div class="seg tabs" id="pickerTabs">
-        <button type="button" data-tab="apps">Apps</button>
-        <button type="button" data-tab="terms">Terminals</button>
+  <div id="offline" role="status" hidden>Can't reach your Mac. Trying again…</div>
+  <div id="pages">
+    <section class="page" id="home" aria-labelledby="homeTitle">
+      <header class="top">
+        <div class="where"><span class="mac" id="homeMac">MacRemote</span><h1 id="homeTitle" tabindex="-1">Claude</h1></div>
+        <button class="icon-btn" id="searchBtn" aria-label="Search" aria-expanded="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" aria-label="Settings">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.8" cy="14" r="2.2"/></svg>
+        </button>
+      </header>
+      <div id="searchBar" hidden>
+        <input class="search" id="search" type="search" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" enterkeyhint="search">
+        <button type="button" class="text-btn" id="searchDone">Cancel</button>
       </div>
-      <input class="search" id="pickerSearch" type="search" placeholder="Search apps and windows" autocapitalize="off" autocorrect="off">
-      <div id="pickerList"></div>
-    </div>
+      <div class="pills" id="modes" role="group" aria-label="Part of Claude" hidden></div>
+      <div id="list"></div>
+      <nav id="tabbar" aria-label="Lists">
+        <div id="tabs">
+          <button type="button" data-tab="claude"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 4h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 14H9.5L6 17v-3H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 4z"/></svg><span>Claude</span></button>
+          <button type="button" data-tab="terms"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M6 8l2.5 2.2L6 12.4M10.5 12.8H14"/></svg><span>Terminals</span></button>
+          <button type="button" data-tab="apps"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="5.6" height="5.6" rx="1.6"/><rect x="11.4" y="3" width="5.6" height="5.6" rx="1.6"/><rect x="3" y="11.4" width="5.6" height="5.6" rx="1.6"/><rect x="11.4" y="11.4" width="5.6" height="5.6" rx="1.6"/></svg><span>Apps</span></button>
+        </div>
+        <button type="button" id="newBtn" aria-label="New session" hidden><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v11A1.5 1.5 0 0 0 5.5 18h11a1.5 1.5 0 0 0 1.5-1.5V12"/><path d="M9 13l.6-2.7L16.9 3a1.5 1.5 0 0 1 2.1 2.1l-7.3 7.3z"/></svg></button>
+      </nav>
+    </section>
+
+    <section class="page" id="detail" aria-labelledby="pickName">
+      <header id="bar">
+        <button class="icon-btn" id="backBtn" aria-label="Back to the list"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg></button>
+        <div class="title"><img id="pickIcon" alt="" hidden><div class="names"><h1 id="pickName" tabindex="-1">MacRemote</h1><div id="pickWin"><span class="st" id="dot" hidden></span><span id="pickSub"></span></div></div></div>
+        <button class="icon-btn" id="modeBtn" aria-label="View mode"></button>
+        <button class="icon-btn" id="moreBtn" aria-label="Options and settings">
+          <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg>
+        </button>
+      </header>
+      <div id="banner" hidden></div>
+      <main id="view">
+        <img id="frame" alt="Live view of the selected Mac window">
+        <div id="placeholder"></div>
+        <div id="term" hidden></div>
+        <button type="button" id="termNote" hidden></button>
+        <div id="claude" hidden></div>
+      </main>
+      <div id="dock">
+        <div id="cprompt" class="blocks" role="group" aria-label="Claude is asking" hidden></div>
+        <div id="cdraft" hidden><span></span><button type="button" class="text-btn">Edit it here</button></div>
+        <div id="chips" role="toolbar" aria-label="Answers for the prompt on screen" hidden></div>
+        <div id="keys" class="keyrow" role="toolbar" aria-label="Special keys"></div>
+        <div id="tkeys" class="keyrow" role="toolbar" aria-label="Terminal keys" hidden></div>
+        <form id="composer" autocomplete="off"><div class="field">
+          <button type="button" class="round" id="inputModeBtn" hidden></button>
+          <button type="button" id="liveBtn" hidden>Tap to type in the terminal…</button>
+          <textarea id="text" rows="1" aria-label="Message" placeholder="Type for the Mac app…" enterkeyhint="send" autocapitalize="sentences" spellcheck="true"></textarea>
+          <button type="button" class="round" id="insertBtn" title="Insert (without Return)" aria-label="Insert the text without pressing Return">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5v8M6.3 8L10 11.7 13.7 8M4 16.3h12"/></svg>
+          </button>
+          <button type="button" class="round primary" id="sendBtn" title="Send (text + Return)" aria-label="Send"></button>
+        </div></form>
+      </div>
+    </section>
   </div>
 </div>
 
-<div class="sheet" id="settings" hidden>
-  <div class="panel">
-    <div class="head"><h2>Settings</h2><button class="close" data-close>Done</button></div>
+<div class="sheet" id="cplan" role="dialog" aria-modal="true" aria-labelledby="cplanTitle" hidden>
+  <div class="panel" tabindex="-1">
+    <div class="head"><h2 id="cplanTitle">Plan</h2><button class="text-btn" data-close>Done</button></div>
+    <div class="body"><div class="blocks" id="cplanText"></div></div>
+  </div>
+</div>
+
+<div class="sheet" id="cmenu" role="dialog" aria-modal="true" aria-labelledby="cmenuTitle" hidden>
+  <div class="panel" tabindex="-1">
+    <div class="head"><h2 id="cmenuTitle">Choose</h2><button class="text-btn" data-close>Cancel</button></div>
+    <div class="body" id="cmenuList"></div>
+  </div>
+</div>
+
+<div class="sheet" id="settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="panel" tabindex="-1">
+    <div class="head"><h2 id="settingsTitle">Settings</h2><button class="text-btn" data-close>Done</button></div>
     <div class="body">
       <div id="settingsList"></div>
-      <div class="setting facts" id="facts"></div>
-      <button class="link-btn" id="forgetBtn">Forget access key on this phone</button>
+      <div class="card-title">Your Mac</div>
+      <div id="facts"></div>
+      <button class="menu-row" id="forgetBtn">Forget access key on this phone</button>
     </div>
   </div>
 </div>
 
-<div id="login" hidden>
-  <form class="box" id="loginForm">
-    <h1>Connect to your Mac</h1>
+<div id="login" role="dialog" aria-modal="true" aria-labelledby="loginTitle" hidden>
+  <form class="box" id="loginForm" tabindex="-1">
+    <img src="/apple-touch-icon.png" alt="">
+    <h1 id="loginTitle">Connect to your Mac</h1>
     <p>On your Mac, click the MacRemote icon in the menu bar and choose <b>Copy Access Key</b>. Then paste it here.</p>
-    <input id="keyInput" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+    <label for="keyInput">Access key</label>
+    <input class="search" id="keyInput" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
     <button class="btn primary" type="submit">Connect</button>
-    <div id="loginError"></div>
+    <div id="loginError" role="alert"></div>
   </form>
 </div>
 
@@ -260,10 +433,11 @@ const state = {
   target: store.get('target', null), // { pid, wid, name, bundleId, title }
   // followWidth: how many Mac points wide the cursor view is (0 = fit the text field automatically)
   settings: Object.assign({ mode: 'paste', returnSends: true, live: true, saver: false, followWidth: 0,
-    termInput: 'live', termFont: 13 }, store.get('settings', {})),
-  kind: store.get('kind', 'app'),        // 'app' (window view) | 'term' (CLI mode)
+    termInput: 'live', termFont: 13, start: 'claude' }, store.get('settings', {})),
+  kind: store.get('kind', 'app'),        // 'app' (window view) | 'term' (CLI mode) | 'claude' (Claude mode)
   termId: store.get('termId', null),
-  pickerTab: null,
+  page: store.get('page', 'home'),       // 'home' (the lists) | 'detail' (what you opened)
+  tab: store.get('tab', 'claude'),       // the list shown on home: 'claude' | 'terms' | 'apps'
   terms: null,
   viewMode: store.get('viewMode', 'follow'), // 'follow' (around the text cursor) | 'whole' | 'free' (pinched)
   freeRegion: null,
@@ -271,6 +445,7 @@ const state = {
   apps: null,
 };
 if (!['follow', 'whole'].includes(state.viewMode)) state.viewMode = 'follow';
+if (!['claude', 'terms', 'apps'].includes(state.tab)) state.tab = 'claude';
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
 // Pairing link: http(s)://host/#k=KEY. The #fragment never leaves the phone.
@@ -309,7 +484,9 @@ async function api(path, body, { raw = false, timeout = 15000 } = {}) {
   return raw ? res : res.json();
 }
 
-function setConn(ok) { const d = $('#dot'); d.classList.toggle('ok', ok); d.classList.toggle('bad', !ok); }
+// One missed answer is normal on a phone, so only say so after two in a row.
+let missed = 0;
+function setConn(ok) { missed = ok ? 0 : missed + 1; $('#offline').hidden = missed < 2; }
 
 let toastTimer;
 function toast(msg) {
@@ -320,7 +497,7 @@ function toast(msg) {
 // Send an input action to the current target. If its window vanished, re-find it, but only retry
 // automatically when we found the same window again (so text never lands somewhere unexpected).
 async function act(path, body, retry = true) {
-  if (!state.target) { openPicker(); throw new HttpError('Pick an app first.', 400); }
+  if (!state.target) { goHome('apps'); throw new HttpError('Pick an app first.', 400); }
   try {
     return await api(path, Object.assign({ pid: state.target.pid, wid: state.target.wid }, body));
   } catch (e) {
@@ -339,10 +516,18 @@ function fit() {
   if (!vv) return;
   app.style.height = vv.height + 'px';
   app.style.top = vv.offsetTop + 'px';
+  app.style.setProperty('--h', vv.height + 'px');
   app.classList.toggle('kb', window.innerHeight - vv.height > 120);
+  app.classList.toggle('tight', vv.height < 480);
 }
 window.visualViewport?.addEventListener('resize', fit);
 window.visualViewport?.addEventListener('scroll', fit);
+
+// Fade the right edge of a sideways scroller while there's more to see.
+const edges = new ResizeObserver((list) => { for (const e of list) edgeUpdate(e.target); });
+function edgeUpdate(n) { n.classList.toggle('cut', n.scrollWidth - n.clientWidth - n.scrollLeft > 4); }
+function edgeFade(n) { n.addEventListener('scroll', () => edgeUpdate(n), { passive: true }); edges.observe(n); return n; }
+for (const id of ['#keys', '#tkeys', '#chips']) edgeFade($(id));
 
 function autosize() {
   const ta = $('#text');
@@ -362,11 +547,19 @@ function iconFor(pid, bundleId) {
   return iconCache.get(k);
 }
 
+// The bar at the top. `look` is the status circle beside the smaller line, if any (see ST).
+function setHeader(name, sub, look = '') {
+  $('#pickName').textContent = name;
+  $('#pickSub').textContent = sub;
+  $('#pickWin').classList.toggle('wait', look === 'wait');
+  const dot = $('#dot'); if (look) paintStatus(dot, look); dot.hidden = !look;
+}
+
 function renderTarget() {
   if (state.kind === 'term') { renderTermHeader(); return; }
+  if (state.kind === 'claude') { renderClaudeHeader(); return; }
   const t = state.target, img = $('#pickIcon');
-  $('#pickName').textContent = t ? t.name : 'Choose an app';
-  $('#pickWin').textContent = t ? (t.title || 'Window') : 'Tap to pick what to control';
+  setHeader(t ? t.name : 'No app', t ? (t.title || 'Window') : 'Go back to pick one');
   img.hidden = true;
   if (t) iconFor(t.pid, t.bundleId).then((u) => { if (u && state.target === t) { img.src = u; img.hidden = false; } });
   $('#text').placeholder = t ? `Type for ${t.name}…` : 'Type for the Mac app…';
@@ -375,6 +568,7 @@ function renderTarget() {
 
 function setTarget(app, win, { focus = true } = {}) {
   if (state.kind === 'term') leaveTerminal();
+  if (state.kind === 'claude') leaveClaude();
   if (!app) { state.target = null; store.del('target'); }
   else {
     state.target = { pid: app.pid, wid: win.id, name: app.name, bundleId: app.bundleId, title: win.title || '' };
@@ -387,7 +581,9 @@ function setTarget(app, win, { focus = true } = {}) {
   shown = { region: FULL, win: null }; pendingRegion = null; state.freeRegion = null;
   if (state.viewMode === 'free') { state.viewMode = 'follow'; renderMode(); }
   renderTarget();
-  if (state.target && focus) api('/api/focus', { pid: state.target.pid, wid: state.target.wid }).catch((e) => toast(e.message));
+  if (!state.target) { goHome('apps'); return; }
+  if (focus) showDetail(); // picked by hand, not found again after a restart
+  if (focus) api('/api/focus', { pid: state.target.pid, wid: state.target.wid }).catch((e) => toast(e.message));
   kick();
 }
 
@@ -427,7 +623,7 @@ function layoutFrame() {
   img.style.height = Math.floor(img.naturalHeight * s) + 'px';
 }
 function canView() {
-  return state.kind !== 'term' && !!state.target && state.settings.live && !document.hidden && $('#login').hidden && !pinch;
+  return state.page === 'detail' && state.kind === 'app' && !!state.target && state.settings.live && !document.hidden && $('#login').hidden && !pinch;
 }
 function parseRegion(h) {
   const p = (h || '').split(',').map(Number);
@@ -485,9 +681,9 @@ async function tick() {
 }
 
 function renderPlaceholder() {
-  if (state.kind === 'term') { $('#placeholder').hidden = true; $('#frame').hidden = true; return; }
+  if (state.kind !== 'app') { $('#placeholder').hidden = true; $('#frame').hidden = true; return; }
   let msg = '';
-  if (!state.target) msg = 'Pick an app to control.\nTap the bar at the top.';
+  if (!state.target) msg = 'Go back to pick an app.';
   else if (!state.settings.live) msg = `Live view is off.\nWhat you type goes to ${state.target.name}.`;
   else if (frameErr) msg = `${frameErr}\nTyping still works.`;
   else if (!frameShown) msg = 'Loading…';
@@ -509,7 +705,13 @@ const MODES = {
 };
 function renderMode() {
   const b = $('#modeBtn'), m = MODES[state.viewMode] || MODES.follow;
-  b.innerHTML = ICONS[state.viewMode] || ICONS.follow;
+  b.classList.toggle('named', state.kind !== 'claude');
+  if (state.kind === 'claude') {
+    b.innerHTML = ICONS.whole; // no word, so the conversation's title gets the room
+    b.title = 'Picture of the window'; b.setAttribute('aria-label', 'Show a picture of Claude\'s window instead');
+    return;
+  }
+  b.title = ''; b.innerHTML = ICONS[state.viewMode] || ICONS.follow;
   b.append(el('span', null, m.label));
   b.setAttribute('aria-label', `View: ${m.label}. Tap to switch.`);
 }
@@ -520,7 +722,7 @@ function setMode(mode, { quiet = false } = {}) {
   if (!quiet && MODES[mode].tip) toast(MODES[mode].tip);
   kick(0);
 }
-$('#modeBtn').addEventListener('click', () => setMode(state.viewMode === 'follow' ? 'whole' : 'follow'));
+$('#modeBtn').addEventListener('click', () => state.kind === 'claude' ? claudeScreen() : setMode(state.viewMode === 'follow' ? 'whole' : 'follow'));
 function maybeHint() {
   if (store.get('hinted', false)) return;
   store.set('hinted', true);
@@ -630,7 +832,7 @@ async function pumpScroll() {
 }
 
 view.addEventListener('pointerdown', (e) => {
-  if (state.kind === 'term' || !state.target || !frameShown) return; // in CLI mode xterm handles touches itself
+  if (state.kind !== 'app' || !state.target || !frameShown) return; // CLI and Claude mode handle touches themselves
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { view.setPointerCapture(e.pointerId); } catch {}
   if (pointers.size === 2) { startPinch(); return; }
@@ -708,6 +910,7 @@ function onTap(btn, fn, { hold = false } = {}) {
 }
 
 // ---------- composer ----------
+const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>';
 const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>';
 const RETURN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5v6a3 3 0 0 1-3 3H6"/><path d="M10 10l-4 4 4 4"/></svg>';
 let sending = false;
@@ -715,6 +918,13 @@ let sending = false;
 // Empty box: Send becomes "press Return" (handy for confirming prompts) and Insert has nothing to do.
 function updateComposer() {
   const empty = !$('#text').value, send = $('#sendBtn');
+  if (state.kind === 'claude') {
+    const d = C.data || {}, stop = empty && d.busy && d.stop, kind = stop ? 'stop' : 'send';
+    if (send.dataset.icon !== kind) { send.innerHTML = stop ? STOP_ICON : SEND_ICON; send.dataset.icon = kind; }
+    send.setAttribute('aria-label', stop ? 'Stop Claude' : 'Send to Claude'); send.title = stop ? 'Stop' : 'Send';
+    send.disabled = sending || (empty && !stop) || (!stop && !d.canType);
+    return;
+  }
   const icon = empty ? 'return' : 'send';
   if (send.dataset.icon !== icon) { send.innerHTML = empty ? RETURN_ICON : SEND_ICON; send.dataset.icon = icon; }
   send.setAttribute('aria-label', empty ? 'Press Return in the app' : 'Send: insert the text and press Return');
@@ -725,9 +935,10 @@ function updateComposer() {
 
 async function sendText(enter) {
   if (state.kind === 'term') { termSendText(enter); return; }
+  if (state.kind === 'claude') { claudeSend(); return; }
   const ta = $('#text'), text = ta.value;
   if (sending || (!text && !enter)) return;
-  if (!state.target) { openPicker(); return; }
+  if (!state.target) { goHome('apps'); return; }
   const btn = enter ? $('#sendBtn') : $('#insertBtn');
   sending = true; updateComposer(); btn.classList.add('busy');
   try {
@@ -782,76 +993,311 @@ function buildKeys() {
 }
 
 // ---------- sheets ----------
-function showSheet(id) { hideSheets(); $(id).hidden = false; }
-function hideSheets() { document.querySelectorAll('.sheet').forEach((s) => (s.hidden = true)); }
+const sheets = [...document.querySelectorAll('.sheet')];
+function showSheet(id) { for (const s of sheets) s.hidden = '#' + s.id !== id; syncLayers(); }
+function hideSheets() { for (const s of sheets) s.hidden = true; syncLayers(); }
+// Only the top layer (sign-in, else the open panel) can be reached by VoiceOver or a keyboard. Call after hiding or showing one.
+let topLayer = null, opener = null;
+function syncLayers() {
+  const login = $('#login'), top = !login.hidden ? login : sheets.find((s) => !s.hidden) || null;
+  document.body.classList.toggle('covered', !!top && top !== login);
+  if (top === topLayer) return;
+  if (!topLayer) opener = document.activeElement;
+  topLayer = top;
+  $('#app').inert = !!top;
+  for (const s of [login, ...sheets]) s.inert = !!top && s !== top;
+  if (top) top.querySelector('[tabindex="-1"]').focus({ preventScroll: true });
+  else if (opener && opener.isConnected && opener.matches('button')) opener.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && topLayer && topLayer !== $('#login')) topLayer.querySelector('[data-close]').click();
+});
 document.querySelectorAll('.sheet').forEach((s) => {
   s.addEventListener('click', (e) => { if (e.target === s || e.target.hasAttribute('data-close')) hideSheets(); });
 });
 
-async function openPicker(tab) {
-  state.pickerTab = (typeof tab === 'string' && tab) || state.pickerTab || (state.kind === 'term' ? 'terms' : 'apps');
-  showSheet('#picker');
-  $('#pickerSearch').value = '';
-  $('#pickerSearch').placeholder = state.pickerTab === 'terms' ? 'Search terminals' : 'Search apps and windows';
-  document.querySelectorAll('#pickerTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.pickerTab));
-  const list = $('#pickerList');
-  list.replaceChildren(el('div', 'empty', 'Loading…'));
+// ---------- pages: the lists (home) and what you opened (detail) ----------
+const TABS = {
+  claude: { title: 'Claude', search: 'Search sessions' },
+  terms: { title: 'Terminals', search: 'Search terminals' },
+  apps: { title: 'Apps', search: 'Search apps and windows' },
+};
+let picture = !!(history.state && history.state.picture); // the picture of Claude's window, opened from its conversation
+let homeTimer = null, homeSig = '', homeError = '', goingBack = false;
+const folded = store.get('folded', {});
+
+function paintPage() {
+  const inside = state.page === 'detail';
+  $('#app').classList.toggle('inside', inside);
+  $('#home').inert = inside; $('#detail').inert = !inside;
+  store.set('page', state.page);
+  renderBanner();
+}
+const inDetailEntry = () => !!(history.state && history.state.detail);
+// Opening something adds a step to the browser's history, so swiping back on the phone returns to the list.
+function showDetail() {
+  if (state.page !== 'detail') {
+    state.page = 'detail'; clearTimeout(homeTimer); paintPage();
+    $('#pickName').focus({ preventScroll: true });
+  }
+  markDetail();
+}
+// Browsers skip steps that were added before you touched the page, so after a restart wait for the first tap.
+function markDetail() {
+  if (goingBack || state.page !== 'detail' || inDetailEntry()) return;
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) window.addEventListener('click', markDetail, { once: true });
+  else history.pushState({ detail: true }, '');
+}
+function goHome(tab) {
+  hideSheets(); picture = false;
+  if (state.page === 'detail') {
+    document.activeElement?.blur();
+    if (state.kind === 'term') leaveTerminal();
+    state.page = 'home'; clearTimeout(timer); clearTimeout(C.timer); paintPage();
+    $('#homeTitle').focus({ preventScroll: true });
+    if (inDetailEntry()) { goingBack = true; history.back(); }
+  }
+  openTab(tab);
+}
+window.addEventListener('popstate', () => {
+  if (goingBack) { goingBack = false; if (state.page === 'detail') history.pushState({ detail: true }, ''); return; }
+  if (picture && inDetailEntry() && !history.state.picture) { picture = false; if (state.page === 'detail') enterClaude(); return; }
+  if (inDetailEntry() === (state.page === 'detail')) return;
+  // The phone already slid the page while swiping; don't slide it again.
+  $('#app').classList.add('still'); setTimeout(() => $('#app').classList.remove('still'), 80);
+  if (state.page === 'detail') goHome();
+  else if (state.kind === 'claude') enterClaude();
+  else if (state.kind === 'app' && state.target) { showDetail(); kick(); }
+  else { goingBack = true; history.back(); }
+});
+$('#backBtn').addEventListener('click', () => { if (picture) history.back(); else goHome(); });
+
+function openTab(tab) {
+  if (tab && tab !== state.tab) { state.tab = tab; store.set('tab', tab); closeSearch(); $('#list').scrollTop = 0; homeError = ''; }
+  $('#homeTitle').textContent = TABS[state.tab].title;
+  $('#search').placeholder = TABS[state.tab].search;
+  document.querySelectorAll('#tabs button').forEach((b) => {
+    const on = b.dataset.tab === state.tab;
+    b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  renderHome(); renderBanner(); homeLoad();
+}
+document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+
+function closeSearch() { $('#searchBar').hidden = true; $('#search').value = ''; $('#searchBtn').setAttribute('aria-expanded', 'false'); }
+$('#searchBtn').addEventListener('click', () => {
+  if (!$('#searchBar').hidden) { closeSearch(); renderHome(); return; }
+  $('#searchBar').hidden = false; $('#searchBtn').setAttribute('aria-expanded', 'true'); $('#search').focus();
+});
+$('#searchDone').addEventListener('click', () => { closeSearch(); renderHome(); });
+$('#search').addEventListener('input', () => renderHome());
+
+// Keep the list on screen up to date.
+async function homeLoad() {
+  clearTimeout(homeTimer);
+  if (state.page !== 'home' || document.hidden || !$('#login').hidden) return;
+  const tab = state.tab;
+  if (tab === 'claude') { claudePoll(); return; }
   try {
-    if (state.pickerTab === 'terms') {
-      const [terms, apps] = await Promise.all([api('/api/terminals'), api('/api/apps')]);
-      state.terms = terms; state.apps = apps.apps;
-    } else {
-      state.apps = (await api('/api/apps')).apps;
-    }
-    renderPicker();
-  } catch (e) { list.replaceChildren(el('div', 'empty', e.message)); }
+    const [apps, terms] = await Promise.all([api('/api/apps'), tab === 'terms' ? api('/api/terminals') : null]);
+    state.apps = apps.apps; if (terms) state.terms = terms;
+    homeError = '';
+  } catch (e) { homeError = e.message; }
+  if (state.page !== 'home' || state.tab !== tab) return;
+  renderHome();
+  clearTimeout(homeTimer); homeTimer = setTimeout(homeLoad, homeError ? 3000 : 4000);
 }
-function renderPicker() { if (state.pickerTab === 'terms') renderTerms(); else renderApps(); }
-document.querySelectorAll('#pickerTabs button').forEach((b) => b.addEventListener('click', () => openPicker(b.dataset.tab)));
 
-function renderApps() {
-  const q = $('#pickerSearch').value.trim().toLowerCase();
-  const list = $('#pickerList');
-  list.replaceChildren();
-  const apps = (state.apps || []).filter((a) => !q || a.name.toLowerCase().includes(q)
-    || a.windows.some((w) => w.title.toLowerCase().includes(q)));
-  if (!apps.length) {
-    list.append(el('div', 'empty', state.apps && state.apps.length ? 'No matches.' : 'No apps with open windows.'));
-    return;
-  }
-  for (const a of apps) {
-    const card = el('div', 'card');
-    const row = el('button', 'app-row');
-    if (state.target && state.target.bundleId === a.bundleId) row.classList.add('current');
+// Status circles: idle, run (half), wait (!), review (three quarters), done (tick), fail (cross), draft (dashed).
+const ST = {
+  idle: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  draft: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1.9 2.2"/>',
+  run: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6a3.4 3.4 0 0 1 0 6.8z" fill="currentColor"/>',
+  review: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 8V4.6A3.4 3.4 0 1 1 4.6 8z" fill="currentColor"/>',
+  done: '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M5 8.3l2.1 2.1L11.2 6" fill="none" stroke="var(--l1)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+  wait: '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4.5v4.1M8 11.3v.1" fill="none" stroke="var(--l1)" stroke-width="1.8" stroke-linecap="round"/>',
+  fail: '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" fill="none" stroke="var(--l1)" stroke-width="1.7" stroke-linecap="round"/>',
+};
+ST.ok = ST.done;
+function paintStatus(n, kind) { if (n.dataset.kind === kind) return n; n.dataset.kind = kind; n.className = 'st ' + kind; n.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${ST[kind]}</svg>`; return n; }
+const statusIcon = (kind) => paintStatus(el('span'), kind);
+
+// What the words under a session's name in the Mac app mean.
+function sessionStatus(words) {
+  const w = (words || '').replace(/Forked from .*/i, '');
+  return /waiting|needs|input|permission|approv/i.test(w) ? 'wait' : /running|working|in progress/i.test(w) ? 'run'
+    : /conflict|fail|error|closed/i.test(w) ? 'fail' : /merged|done|finished|complete/i.test(w) ? 'done'
+    : /draft/i.test(w) ? 'draft' : /\bopen\b|review|pull request/i.test(w) ? 'review' : 'idle';
+}
+const sessionWords = (w) => ({ Open: 'Pull request open', Merged: 'Pull request merged', Closed: 'Pull request closed', Draft: 'Draft pull request' }[w] || w);
+
+// One line of a list: an icon (a node or an app), a name and a smaller line under it.
+function rowEl(icon, title, sub, onTapRow, { tag, wait, current } = {}) {
+  const row = el('button', 'row' + (sub ? '' : ' one')); row.type = 'button';
+  if (icon && icon.pid) {
     const img = el('img'); img.alt = '';
-    iconFor(a.pid, a.bundleId).then((u) => { if (u) img.src = u; });
-    const names = el('span', 'names');
-    const sub = a.windows.length === 1 ? (a.windows[0].title || 'Window') : `${a.windows.length} windows`;
-    names.append(el('span', 'app', a.name), el('span', 'win', sub));
-    row.append(img, names);
-    row.addEventListener('click', () => setTarget(a, a.windows[0]));
-    card.append(row);
-    if (a.windows.length > 1) {
-      for (const w of a.windows) {
-        const wr = el('button', 'win-row', w.title || 'Untitled window');
-        if (!w.onscreen) wr.append(el('span', 'dim', '  · hidden'));
-        wr.addEventListener('click', () => setTarget(a, w));
-        card.append(wr);
-      }
-    }
-    list.append(card);
-  }
+    iconFor(icon.pid, icon.bundleId).then((u) => { if (u) img.src = u; });
+    row.append(img);
+  } else if (icon) row.append(icon);
+  const names = el('span', 'names'), t = el('span', 't', title);
+  if (tag) t.append(el('span', 'tag', tag));
+  names.append(t); if (sub) names.append(el('span', 's' + (wait ? ' wait' : ''), sub));
+  row.append(names);
+  if (current) { row.classList.add('current'); row.setAttribute('aria-current', 'true'); }
+  row.addEventListener('click', () => onTapRow(row));
+  return row;
 }
-$('#pickerSearch').addEventListener('input', renderPicker);
-$('#pickBtn').addEventListener('click', () => openPicker());
+const FOLD = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5l3-3"/></svg>';
+const PLUS = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>';
+// A heading that folds its rows away. `add` is an optional button at its end.
+function groupEl(list, name, rows, { icon, add } = {}) {
+  const id = state.tab + ':' + name, shut = !!folded[id] && !$('#search').value;
+  const head = el('div', 'group'), b = el('button', 'fold'); b.type = 'button';
+  b.innerHTML = FOLD; if (icon) b.append(icon);
+  b.append(el('span', null, name), el('span', 'n', String(rows.length)));
+  b.setAttribute('aria-expanded', String(!shut));
+  b.addEventListener('click', () => { if (folded[id]) delete folded[id]; else folded[id] = 1; store.set('folded', folded); renderHome(); });
+  head.append(b); if (add) head.append(add);
+  list.push(head); if (!shut) list.push(...rows);
+}
+function emptyEl(text, label, onClick) {
+  const box = el('div', 'empty', text);
+  if (label) { const b = el('button', 'btn primary', label); b.type = 'button'; b.addEventListener('click', () => onClick(b)); box.append(b); }
+  return box;
+}
+function ghostRows() {
+  return [58, 74, 46, 66, 52].map((w) => { const n = el('div', 'ghost'); n.style.setProperty('--w', w + '%'); return n; });
+}
 
+function renderHome() {
+  if (state.page !== 'home') return;
+  const q = $('#search').value.trim().toLowerCase(), d = C.data;
+  const sig = JSON.stringify([state.tab, q, folded, homeError, state.tab === 'claude'
+    ? [C.error, d && [d.status, d.sessions, d.modes, d.title, d.busy, d.new, d.showSidebar, !!(d.prompt && d.prompt.dialog)]] : [state.apps, state.tab === 'terms' && state.terms]]);
+  if (sig === homeSig) return;
+  homeSig = sig;
+  const list = $('#list'), top = list.scrollTop;
+  if (state.tab !== 'claude') { $('#modes').hidden = true; $('#newBtn').hidden = true; }
+  list.replaceChildren(...{ claude: claudeRows, terms: termRows, apps: appRows }[state.tab](q));
+  list.scrollTop = top;
+}
+
+function appRows(q) {
+  if (!state.apps) return homeError ? [emptyEl(homeError)] : ghostRows();
+  const apps = state.apps.filter((a) => !q || a.name.toLowerCase().includes(q) || a.windows.some((w) => w.title.toLowerCase().includes(q)));
+  if (!apps.length) return [emptyEl(state.apps.length ? 'No matches.' : 'No apps with open windows.')];
+  const out = [];
+  for (const a of apps) {
+    const n = a.windows.length;
+    const row = rowEl(a, a.name, n > 1 ? `${n} windows` : a.windows[0].title || 'Window', () => setTarget(a, a.windows[0]),
+      { current: state.kind === 'app' && !!state.target && state.target.bundleId === a.bundleId });
+    if (n < 2) { out.push(row); continue; }
+    // Several windows: the row opens the front one, the arrow lists them all.
+    const id = 'windows:' + a.bundleId, open = !!folded[id] || !!q, line = el('div', 'line'), b = el('button', 'icon-btn fold'); b.type = 'button';
+    b.innerHTML = FOLD; b.setAttribute('aria-expanded', String(open)); b.setAttribute('aria-label', `Windows of ${a.name}`);
+    b.addEventListener('click', () => { if (folded[id]) delete folded[id]; else folded[id] = 1; store.set('folded', folded); renderHome(); });
+    line.append(row, b); out.push(line);
+    if (open) for (const w of a.windows) {
+      if (q && !a.name.toLowerCase().includes(q) && !w.title.toLowerCase().includes(q)) continue;
+      const child = rowEl(null, w.title || 'Untitled window', '', () => setTarget(a, w), { tag: w.onscreen === false && 'Hidden' });
+      child.classList.add('child'); out.push(child);
+    }
+  }
+  return out;
+}
+
+// For a terminal whose app can't be told, such as one kept alive by a background process.
+function termGlyph() {
+  const n = el('span', 'glyph');
+  n.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ACT_ICONS.term + '</svg>';
+  return n;
+}
+function termRows(q) {
+  if (!state.terms) return homeError ? [emptyEl(homeError)] : ghostRows();
+  const all = state.terms.sessions || [], out = [];
+  const rows = all.filter((s) => {
+    const l = termLabel(s);
+    return !q || [l.title, l.sub, s.fg, s.title, s.app].some((v) => (v || '').toLowerCase().includes(q));
+  }).map((s) => { const l = termLabel(s); return rowEl(s.appPid ? { pid: s.appPid, bundleId: s.bundleId } : termGlyph(), l.title, l.sub, () => openTerminal(s), { tag: s.agent && 'AI' }); });
+  groupEl(out, 'Connected', rows);
+  if (!rows.length) out.push(el('div', 'empty small', all.length ? 'No matches.' : state.terms.shellIntegration
+    ? 'None yet. Open a new tab in Ghostty, Terminal or iTerm and it shows up here. Warp and VS Code tabs can\'t connect; open their windows below.'
+    : 'None yet. On the Mac, turn on “Connect New Terminals Automatically” in the MacRemote menu, or run macremote in a terminal.'));
+  const windows = (state.apps || []).filter((a) => TERMINAL_APPS.has(a.bundleId)
+    && (!q || a.name.toLowerCase().includes(q) || a.windows.some((w) => w.title.toLowerCase().includes(q))))
+    .flatMap((a) => a.windows.map((w) => rowEl(a, a.name, w.title || 'Window', () => setTarget(a, w))));
+  if (windows.length) groupEl(out, 'Other terminal windows', windows);
+  return out;
+}
+
+// Open a session, or start one. The conversation shows once the Mac has switched to it (see claudePoll).
+async function openSession(k, label, button, group, title) {
+  if (!await claudePress(k, label, button, group)) return;
+  const from = C.data && C.data.title;
+  C.pending = title === from ? null : { title, from, until: Date.now() + 3500 };
+  if (C.pending) { C.log = []; C.nodes.clear(); $('#claude').replaceChildren(); }
+  enterClaude(); claudeSoon(6000);
+}
+
+// The sessions in Claude's sidebar: the ones waiting for you first, then grouped by project like on the Mac.
+function claudeRows(q) {
+  const d = C.data || {}, modes = $('#modes'), add = $('#newBtn');
+  const dialog = d.status === 'ok' && d.prompt && d.prompt.dialog && !(d.sessions || []).length;
+  const ready = d.status === 'ok' && !dialog && !C.error;
+  modes.hidden = !ready || !d.modes; add.hidden = !ready || !d.new;
+  if (C.error) return [emptyEl(C.error)];
+  if (!d.status) return ghostRows();
+  if (dialog) return [emptyEl('A dialog is open in Claude on your Mac. Answer or close it to see your sessions.', 'Show the dialog', () => enterClaude())];
+  if (!ready) return [emptyEl(...claudeTrouble(d.status))];
+  if (d.modes) modes.replaceChildren(...d.modes.map((m) => {
+    const b = el('button', m.on ? 'on' : ''); b.type = 'button'; b.append(el('span', null, m.l)); b.setAttribute('aria-pressed', String(!!m.on));
+    b.addEventListener('click', () => { if (!m.on) claudePress(m.k, m.l, b); });
+    return b;
+  }));
+  if (d.new) {
+    const code = (d.modes || []).some((m) => m.on && m.l === 'Code');
+    add.setAttribute('aria-label', d.new.l === 'New' ? (code ? 'New session' : 'New chat') : d.new.l);
+    add.onclick = () => openSession(d.new.k, d.new.l, add, '', '');
+  }
+  if (d.showSidebar) return [emptyEl('The session list is hidden on the Mac.', 'Show it', (b) => claudePress(d.showSidebar.k, d.showSidebar.l, b))];
+
+  const groups = [], waiting = [], out = [];
+  let marked = false;
+  for (const s of d.sessions || []) {
+    let g = groups[groups.length - 1];
+    if (!g || g.name !== s.g) { g = { name: s.g, rows: [], add: null }; groups.push(g); }
+    if (s.new) { g.add = s; continue; }
+    if (q && !s.t.toLowerCase().includes(q) && !s.g.toLowerCase().includes(q)) continue;
+    const current = !marked && s.t === d.title; if (current) marked = true;
+    let kind = sessionStatus(s.s), words = sessionWords(s.s);
+    if (current && d.busy && kind === 'idle') { kind = 'run'; words = words || 'Running'; }
+    const wait = kind === 'wait';
+    const sub = [words, wait && s.g, current && 'Open on the Mac'].filter(Boolean).join(' · ');
+    (wait ? waiting : g.rows).push(rowEl(statusIcon(kind), s.t, sub, (row) => openSession(s.k, s.t, row, s.g, s.t), { wait, current }));
+  }
+  if (waiting.length) groupEl(out, 'Waiting for you', waiting);
+  for (const g of groups) {
+    if (!g.rows.length && (q || !g.add)) continue;
+    let plus = null;
+    if (g.add) {
+      const s = g.add; plus = el('button', 'icon-btn'); plus.type = 'button'; plus.innerHTML = PLUS; plus.setAttribute('aria-label', s.l);
+      plus.addEventListener('click', () => openSession(s.new, s.l, plus, '', ''));
+    }
+    groupEl(out, g.name || 'Sessions', g.rows, { add: plus });
+  }
+  if (!out.length) out.push(emptyEl(q ? 'No matches.' : 'No sessions to show.'));
+  return out;
+}
+
+// app: only matters while controlling an app window, so inside a conversation or a terminal it isn't shown.
 const SETTINGS = [
-  { key: 'mode', label: 'How text is sent', hint: 'Paste is instant and keeps line breaks. Type sends it key by key, for apps that block pasting.',
+  { key: 'start', group: 'General', label: 'After 10 minutes away, open', hint: 'Before that, MacRemote reopens where you were.',
+    options: [['claude', 'My sessions'], ['last', 'Where I was']] },
+  { key: 'returnSends', group: 'General', label: 'Return key on this keyboard', options: [[true, 'Sends'], [false, 'New line']] },
+  { key: 'mode', app: true, group: 'App windows', label: 'How text is sent', hint: 'Paste is instant and keeps line breaks. Type goes key by key, for apps that block pasting.',
     options: [['paste', 'Paste'], ['type', 'Type']] },
-  { key: 'returnSends', label: 'Return key on this keyboard', hint: 'Sends the text, or adds a new line.',
-    options: [[true, 'Sends'], [false, 'New line']] },
-  { key: 'live', label: 'Live view', hint: 'Turn off to save data. Typing still works.', options: [[true, 'On'], [false, 'Off']] },
-  { key: 'saver', label: 'Data saver', hint: 'Smaller, slower frames for weak connections.', options: [[false, 'Off'], [true, 'On']] },
+  { key: 'live', app: true, group: 'App windows', label: 'Live view', hint: 'Turn off to save data. Typing still works.', toggle: true },
+  { key: 'saver', app: true, group: 'App windows', label: 'Data saver', hint: 'Smaller, slower pictures for weak connections.', toggle: true },
 ];
 function applySettings() {
   $('#text').setAttribute('enterkeyhint', state.settings.returnSends ? 'send' : 'enter');
@@ -859,53 +1305,57 @@ function applySettings() {
 function renderSettings() {
   const list = $('#settingsList');
   list.replaceChildren();
+  const inside = state.page === 'detail', showApp = !inside || state.kind === 'app';
+  $('#settingsTitle').textContent = inside ? 'Options' : 'Settings';
+  if (inside) list.append(...claudeOptions());
+  const what = (label, hint) => { const n = el('span', 'what', label); if (hint) n.append(el('div', 'hint', hint)); return n; };
+  let group = '';
   for (const s of SETTINGS) {
-    const box = el('div', 'setting');
-    const seg = el('div', 'seg');
-    for (const [value, label] of s.options) {
-      const b = el('button', state.settings[s.key] === value ? 'on' : '', label);
-      b.type = 'button';
-      b.addEventListener('click', () => {
-        state.settings[s.key] = value; store.set('settings', state.settings);
-        applySettings(); renderSettings(); kick();
-      });
-      seg.append(b);
+    if (s.app && !showApp) continue;
+    if (s.group !== group) { group = s.group; list.append(el('div', 'card-title', group)); }
+    const set = (value) => { state.settings[s.key] = value; store.set('settings', state.settings); applySettings(); renderSettings(); kick(); };
+    const row = el('div', 'srow' + (s.toggle ? '' : ' stack'));
+    row.append(what(s.label, s.hint));
+    if (s.toggle) {
+      const b = el('button', 'switch'); b.type = 'button'; b.setAttribute('role', 'switch');
+      b.setAttribute('aria-checked', String(!!state.settings[s.key])); b.setAttribute('aria-label', s.label);
+      b.addEventListener('click', () => set(!state.settings[s.key])); row.append(b);
+    } else {
+      const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', s.label);
+      for (const [value, label] of s.options) {
+        const b = el('button', state.settings[s.key] === value ? 'on' : '', label);
+        b.type = 'button'; b.setAttribute('aria-pressed', String(state.settings[s.key] === value));
+        b.addEventListener('click', () => set(value)); seg.append(b);
+      }
+      row.append(seg);
     }
-    box.append(el('div', 'label', s.label), el('div', 'hint', s.hint), seg);
-    list.append(box);
+    list.append(row);
   }
-  {
-    const box = el('div', 'setting');
-    const fw = state.settings.followWidth;
-    box.append(el('div', 'label', 'Cursor view zoom'),
-      el('div', 'hint', fw ? `Set by your pinch: ${fw} Mac points wide.` : 'Automatic: fits the text field you are typing in. Pinch in Cursor view to change it.'));
+  if (showApp) {
+    const row = el('div', 'srow'), fw = state.settings.followWidth;
+    row.append(what('Cursor view zoom', fw ? `Set by your pinch: ${fw} Mac points wide.` : 'Fits the text field you\'re typing in. Pinch in Cursor view to change it.'));
     if (fw) {
-      const seg = el('div', 'seg');
-      const b = el('button', null, 'Fit the text field again');
-      b.type = 'button';
-      b.addEventListener('click', () => {
-        state.settings.followWidth = 0; store.set('settings', state.settings); renderSettings(); kick(0);
-      });
-      seg.append(b);
-      box.append(seg);
+      const b = el('button', 'btn', 'Reset'); b.type = 'button';
+      b.addEventListener('click', () => { state.settings.followWidth = 0; store.set('settings', state.settings); renderSettings(); kick(0); });
+      row.append(b);
     }
-    list.append(box);
+    list.append(row);
   }
   const f = $('#facts'), st = state.status;
   f.replaceChildren();
-  if (!st) { f.append(el('div', null, 'Mac status unknown.')); return; }
-  const line = (label, good, okText, badText) => {
-    const d = el('div', null, label + ': ');
-    d.append(el('span', good ? 'good' : 'bad', good ? okText : badText));
-    f.append(d);
+  const line = (label, value, good) => {
+    const d = el('div', 'srow'); d.append(el('span', 'k', label));
+    if (good !== undefined) d.append(statusIcon(good ? 'ok' : 'fail'));
+    d.append(el('span', 'v', value)); f.append(d);
   };
-  f.append(el('div', null, 'Connected to ' + st.name));
-  line('Screen', !st.locked, 'unlocked', 'locked');
-  line('Typing and clicks', st.accessibility, 'allowed', 'needs Accessibility permission');
-  line('Live view', st.screenRecording, 'allowed', 'needs Screen Recording permission');
-  line('Display', st.displayAwake, 'kept awake', 'may sleep (turn on Keep Display Awake in the Mac menu)');
+  if (!st) { line('Status', 'Unknown'); return; }
+  line('Connected to', st.name);
+  line('Screen', st.locked ? 'Locked' : 'Unlocked', !st.locked);
+  line('Typing and clicks', st.accessibility ? 'Allowed' : 'Needs Accessibility', st.accessibility);
+  line('Live view', st.screenRecording ? 'Allowed' : 'Needs Screen Recording', st.screenRecording);
+  line('Display', st.displayAwake ? 'Kept awake' : 'May sleep');
 }
-$('#settingsBtn').addEventListener('click', () => { renderSettings(); showSheet('#settings'); pollStatus().then(renderSettings); });
+for (const id of ['#settingsBtn', '#moreBtn']) $(id).addEventListener('click', () => { renderSettings(); showSheet('#settings'); pollStatus().then(renderSettings); });
 $('#forgetBtn').addEventListener('click', () => {
   store.del('key'); state.key = ''; hideSheets(); showLogin('');
 });
@@ -913,6 +1363,7 @@ $('#forgetBtn').addEventListener('click', () => {
 // Re-fetch at the new shape when the view changes size (rotation, keyboard opening).
 new ResizeObserver(() => {
   if (state.kind === 'term') { termScale(); termFitSoon(); return; }
+  if (state.kind === 'claude') { if (C.stick) claudeToEnd(); return; }
   if (frameShown) { layoutFrame(); kick(600); }
 }).observe(view);
 
@@ -922,18 +1373,23 @@ async function pollStatus() {
   try { state.status = await api('/api/status'); renderBanner(); } catch {}
 }
 function renderBanner() {
-  const s = state.status, b = $('#banner');
+  const s = state.status, b = $('#banner'), home = state.page === 'home';
+  const where = home ? { claude: 'claude', terms: 'term', apps: 'app' }[state.tab] : state.kind;
   let msg = '';
-  if (state.kind === 'term') msg = ''; // terminals don't need the screen unlocked or Accessibility
-  else if (s && s.locked) msg = 'Your Mac is locked. Unlock it to type or click.';
+  if (where === 'term') msg = ''; // terminals don't need the screen unlocked or Accessibility
+  else if (s && s.locked) msg = where !== 'claude' ? 'Your Mac is locked. Unlock it to type or click.'
+    : home || $('#claude .notice') ? '' : 'Your Mac is locked. Unlock it to use Claude mode.'; // the notice already says so
   else if (s && !s.accessibility) msg = 'On your Mac, allow MacRemote under System Settings → Privacy & Security → Accessibility.';
+  const slot = home ? $('.top') : $('#bar');
+  if (b.previousElementSibling !== slot) slot.after(b);
   b.textContent = msg; b.hidden = !msg;
+  $('#homeMac').textContent = (s && s.name) || 'MacRemote';
   document.title = s && s.name ? `${s.name} · MacRemote` : 'MacRemote';
 }
 
 // ---------- login ----------
 function showLogin(error) {
-  $('#login').hidden = false;
+  $('#login').hidden = false; syncLayers();
   $('#loginError').textContent = error || '';
   $('#keyInput').value = '';
 }
@@ -945,10 +1401,10 @@ $('#loginForm').addEventListener('submit', async (e) => {
   try {
     state.status = await api('/api/status');
     store.set('key', key);
-    $('#login').hidden = true;
     $('#keyInput').blur();
+    $('#login').hidden = true; syncLayers();
     renderBanner();
-    if (state.target) kick(); else openPicker();
+    start();
   } catch (err) {
     if (err.status !== 401) $('#loginError').textContent = err.message;
   }
@@ -971,15 +1427,14 @@ function termLabel(s) {
   const fg = s.fg || '';
   const title = s.agent || (fg && !SHELLS.has(fg) ? fg : (s.title || fg || 'Shell'));
   const cwd = (s.cwd || '').replace(/^\/Users\/[^/]+/, '~');
-  return { title, sub: [cwd, s.app || s.termProgram].filter(Boolean).join(' · ') };
+  return { title, sub: [cwd, s.app || { Apple_Terminal: 'Terminal', ghostty: 'Ghostty', 'iTerm.app': 'iTerm' }[s.termProgram] || s.termProgram].filter(Boolean).join(' · ') };
 }
 
 function renderTermHeader() {
   const s = T.session;
   if (!s) return;
   const l = termLabel(s), img = $('#pickIcon');
-  $('#pickName').textContent = l.title;
-  $('#pickWin').textContent = l.sub || 'Terminal';
+  setHeader(l.title, l.sub || 'Terminal');
   img.hidden = true;
   if (s.appPid) iconFor(s.appPid, s.bundleId).then((u) => { if (u && T.session && T.session.id === s.id) { img.src = u; img.hidden = false; } });
   $('#text').placeholder = `Type for ${l.title}…`;
@@ -1003,8 +1458,8 @@ function loadXterm() {
 
 function termTheme() {
   return matchMedia('(prefers-color-scheme: dark)').matches
-    ? { background: '#0d0e12', foreground: '#e7e7ec', cursor: '#e7e7ec', selectionBackground: '#4a6cf766' }
-    : { background: '#ffffff', foreground: '#1b1b1f', cursor: '#1b1b1f', selectionBackground: '#4a6cf744' };
+    ? { background: '#08090a', foreground: '#e3e4e6', cursor: '#949eff', selectionBackground: '#5e6ad266' }
+    : { background: '#fbfbfc', foreground: '#1b1c1f', cursor: '#4d59c2', selectionBackground: '#5e6ad244' };
 }
 
 function createTerm() {
@@ -1069,7 +1524,7 @@ function enterTermMode() {
   $('#modeBtn').hidden = true;
   $('#keys').hidden = true; $('#tkeys').hidden = false;
   setTermInput(state.settings.termInput);
-  renderBanner();
+  showDetail(); renderBanner();
 }
 
 function leaveTerminal() {
@@ -1090,6 +1545,7 @@ function leaveTerminal() {
 
 async function openTerminal(s) {
   hideSheets();
+  if (state.kind === 'claude') leaveClaude();
   if (T.session && T.session.id !== s.id) termRestore(T.session.id);
   if (T.ctl) T.ctl.abort();
   enterTermMode();
@@ -1115,8 +1571,7 @@ async function resumeTerminal() {
       if (s) { openTerminal(s); return; }
     } catch {}
   }
-  leaveTerminal();
-  openPicker('terms');
+  goHome('terms');
 }
 
 function termEnded() {
@@ -1127,7 +1582,7 @@ function termEnded() {
   state.termId = null; store.del('termId');
   showChips([]);
   toast(`${name} has ended.`);
-  openPicker('terms');
+  goHome('terms');
 }
 
 function termRestore(id) {
@@ -1468,67 +1923,410 @@ function showChips(chips) {
   for (const c of chips) {
     const b = el('button', null, c.label);
     b.type = 'button';
+    if (!row.querySelector('.main') && answerKind(c.label.replace(/^\d+\.\s*/, '')) === 'main') b.classList.add('main');
     onTap(b, () => termSend(c.send, false));
     row.append(b);
   }
   row.hidden = !chips.length || state.kind !== 'term';
-}
-
-// The Terminals tab of the picker.
-function renderTerms() {
-  const q = $('#pickerSearch').value.trim().toLowerCase();
-  const list = $('#pickerList');
-  list.replaceChildren();
-  const all = (state.terms && state.terms.sessions) || [];
-  const sessions = all.filter((s) => {
-    const l = termLabel(s);
-    return !q || [l.title, l.sub, s.fg, s.title, s.app].some((v) => (v || '').toLowerCase().includes(q));
-  });
-  list.append(el('div', 'section-title', 'Connected terminals'));
-  if (!sessions.length) {
-    list.append(el('div', 'empty small', all.length ? 'No matches.'
-      : state.terms && state.terms.shellIntegration
-        ? 'None yet. Open a new terminal tab (Ghostty, Warp, iTerm…) and it shows up here.'
-        : 'None yet. On the Mac, turn on “Connect New Terminals Automatically” in the MacRemote menu, or run macremote in a terminal.'));
-  }
-  for (const s of sessions) {
-    const l = termLabel(s);
-    const card = el('div', 'card');
-    const row = el('button', 'app-row');
-    if (T.session && T.session.id === s.id) row.classList.add('current');
-    const img = el('img'); img.alt = '';
-    if (s.appPid) iconFor(s.appPid, s.bundleId).then((u) => { if (u) img.src = u; });
-    const names = el('span', 'names');
-    const top = el('span', 'app', l.title);
-    if (s.agent) top.append(el('span', 'badge', 'AI'));
-    names.append(top, el('span', 'win', l.sub));
-    row.append(img, names);
-    row.addEventListener('click', () => openTerminal(s));
-    card.append(row);
-    list.append(card);
-  }
-  const others = (state.apps || []).filter((a) => TERMINAL_APPS.has(a.bundleId)
-    && (!q || a.name.toLowerCase().includes(q) || a.windows.some((w) => w.title.toLowerCase().includes(q))));
-  if (others.length) {
-    list.append(el('div', 'section-title', 'Terminal windows (screen view)'));
-    for (const a of others) {
-      for (const w of a.windows) {
-        const card = el('div', 'card');
-        const row = el('button', 'app-row');
-        const img = el('img'); img.alt = '';
-        iconFor(a.pid, a.bundleId).then((u) => { if (u) img.src = u; });
-        const names = el('span', 'names');
-        names.append(el('span', 'app', a.name), el('span', 'win', w.title || 'Window'));
-        row.append(img, names);
-        row.addEventListener('click', () => setTarget(a, w));
-        card.append(row);
-        list.append(card);
-      }
-    }
-  }
+  row.scrollLeft = 0; edgeUpdate(row);
 }
 
 window.addEventListener('pagehide', () => { if (T.session) termRestore(T.session.id); });
+
+// ---------- Claude mode: the Claude desktop app as text ----------
+// The Mac reads Claude's window (see ClaudeApp.swift) and sends messages as small blocks. Every button carries a number
+// and the label shown here; the Mac only clicks it if that is still the same button.
+const CLAUDE_ID = 'com.anthropic.claudefordesktop';
+const C = { v: '', data: null, log: [], title: '', timer: null, loading: false, again: false, error: '', boost: 0, stick: true, nodes: new Map(),
+  pressing: false, replace: null, menuOpen: false, pending: null, lost: false };
+const TODO_LOOK = { 'done': 'done', 'in progress': 'run', 'not done': 'idle' };
+
+function enterClaude() {
+  if (state.kind === 'term') leaveTerminal();
+  state.kind = 'claude'; store.set('kind', 'claude');
+  clearTimeout(timer);
+  C.v = ''; C.stick = true;
+  for (const id of ['#frame', '#placeholder', '#keys', '#tkeys', '#insertBtn', '#inputModeBtn', '#liveBtn']) $(id).hidden = true;
+  $('#claude').hidden = false; $('#text').hidden = false; $('#modeBtn').hidden = false;
+  $('#text').placeholder = 'Message Claude…';
+  showDetail(); renderMode(); renderClaude(); updateComposer();
+  claudePoll();
+}
+
+function leaveClaude() {
+  clearTimeout(C.timer);
+  state.kind = 'app'; store.set('kind', 'app');
+  for (const id of ['#claude', '#cprompt', '#cdraft']) $(id).hidden = true;
+  $('#keys').hidden = false; $('#insertBtn').hidden = false;
+  $('#sendBtn').dataset.icon = '';
+  renderMode(); renderBanner(); updateComposer();
+}
+
+// The picture of Claude's window, for anything text can't show.
+async function claudeScreen() {
+  try {
+    const app = (await api('/api/apps')).apps.find((a) => a.bundleId === CLAUDE_ID);
+    if (!app) { toast('Claude has no open window on your Mac.'); return; }
+    setTarget(app, app.windows.find((w) => C.data && w.id === C.data.wid) || app.windows[0]);
+    picture = true; history.pushState({ detail: true, picture: true }, '');
+  } catch (e) { toast(e.message); }
+}
+
+function claudeSoon(ms = 4000) { C.boost = Date.now() + ms; claudePoll(); }
+// Read while the conversation or the list of sessions is on screen.
+const claudeOn = () => state.page === 'home' ? state.tab === 'claude' : state.kind === 'claude';
+function claudeShow() { if (state.page === 'home') renderHome(); else renderClaude(); }
+async function claudePoll() {
+  clearTimeout(C.timer);
+  if (!claudeOn() || document.hidden || !$('#login').hidden) return;
+  if (C.loading) { C.again = true; return; }
+  C.loading = true;
+  try {
+    const d = await api('/api/claude?v=' + encodeURIComponent(C.v));
+    const back = C.lost;
+    C.error = ''; C.lost = false;
+    if (!d.same) { C.v = d.v; C.data = d; }
+    if (C.pending && (Date.now() > C.pending.until || !claudeSwitching())) { C.pending = null; d.same = false; }
+    if (claudeOn() && (!d.same || back)) claudeShow();
+  } catch (e) {
+    // A dropped connection: keep what's on screen, the bar at the top says it's trying again.
+    if (e.status === 0 && C.data) { C.lost = true; if (state.page === 'detail') renderClaudeHeader(); }
+    else if (e.status !== 401) { C.error = e.message; C.v = ''; if (claudeOn()) claudeShow(); }
+  }
+  C.loading = false;
+  if (!claudeOn()) return;
+  const wait = C.again ? 0 : C.error || C.lost ? 3000 : Date.now() < C.boost ? 300 : state.page === 'home' ? 2500 : C.data && C.data.busy ? 900 : 1800;
+  C.again = false;
+  C.timer = setTimeout(claudePoll, wait);
+}
+// After opening another session, the Mac shows the old one for a moment. Don't show that as if it were the new one.
+function claudeSwitching() {
+  const p = C.pending, d = C.data;
+  if (!p || !d || d.status !== 'ok' || d.menu || d.prompt) return false;
+  return p.title ? d.title !== p.title : d.title === p.from;
+}
+
+// Tap something in Claude's window. `ctx` ties an answer to the exact question it was shown with.
+async function claudePress(k, label, button, ctx = '') {
+  if (C.pressing) return false;
+  C.pressing = true; if (button) button.classList.add('waiting');
+  try { await api('/api/claude/press', { k, l: label, ctx }); return true; }
+  catch (e) {
+    toast(e.message); C.v = '';
+    return false;
+  } finally { C.pressing = false; if (button) button.classList.remove('waiting'); claudeSoon(); }
+}
+
+async function claudeSend() {
+  const ta = $('#text'), text = ta.value, d = C.data || {}, btn = $('#sendBtn');
+  if (sending) return;
+  if (!text.trim()) { if (d.busy && d.stop) claudePress(d.stop.k, d.stop.l, btn); return; }
+  sending = true; updateComposer(); btn.classList.add('busy');
+  try {
+    await api('/api/claude/send', { text, enter: true, draft: C.replace });
+    ta.value = ta.value.startsWith(text) ? ta.value.slice(text.length) : ta.value;
+    C.replace = null; C.stick = true;
+    autosize();
+  } catch (e) { toast(e.message); }
+  finally { btn.classList.remove('busy'); sending = false; updateComposer(); claudeSoon(); }
+}
+
+function renderClaudeHeader() {
+  const d = C.data || {};
+  const mode = (d.modes || []).find((m) => m.on);
+  const behind = d.prompt && d.prompt.dialog;
+  if (d.status === 'ok' && !behind) C.title = d.title || '';
+  if (C.pending) { setHeader(C.pending.title || 'New', 'Opening…', 'draft'); return; }
+  const ok = d.status === 'ok' && !C.error, look = C.error || C.lost ? 'fail' : !ok ? 'draft' : d.prompt ? 'wait' : d.busy ? 'run' : 'idle';
+  // What it's doing comes first: the end of this line is what gets cut off on a narrow phone.
+  const doing = C.error || C.lost ? 'Not connected' : d.status === 'locked' ? 'Mac is locked' : !ok ? 'Claude app' : { wait: 'Waiting for you', run: 'Working…' }[look] || 'Ready';
+  setHeader((d.status === 'ok' && (d.title || (behind && C.title))) || 'Claude', [doing, ok && mode && mode.l].filter(Boolean).join(' · '), look);
+  $('#pickIcon').hidden = true; // the title needs the room more
+}
+
+function claudeToEnd() { const v = $('#claude'); v.scrollTop = v.scrollHeight; }
+$('#claude').addEventListener('scroll', () => { const v = $('#claude'); C.stick = v.scrollHeight - v.scrollTop - v.clientHeight < 80; }, { passive: true });
+
+function renderClaude() {
+  const d = C.data;
+  renderClaudeHeader();
+  if (C.pending) { $('#cprompt').hidden = true; $('#cdraft').hidden = true; if (!C.nodes.size) $('#claude').replaceChildren(...ghostRows()); updateComposer(); return; }
+  const ok = d && d.status === 'ok' && !C.error;
+  renderClaudePrompt(ok ? d.prompt : null, ok && d.plan);
+  renderClaudeMenu(ok ? d.menu : null);
+  const draft = ok && !sending && d.draft && d.draft !== C.replace ? d.draft : '';
+  const files = (ok && d.attached) || [];
+  $('#cdraft').hidden = !draft && !files.length;
+  $('#cdraft button').hidden = !draft;
+  $('#cdraft span').textContent = [files.length ? `Attached: ${files.join(', ')}` : '', draft ? `Unsent on the Mac: ${draft}` : ''].filter(Boolean).join(' · ');
+  updateComposer();
+  if (ok) renderClaudeMessages(d);
+  else if (C.error || !d || d.status !== 'locked' || !C.nodes.size) renderClaudeNotice(d);
+  renderBanner();
+}
+$('#cdraft button').addEventListener('click', () => {
+  const ta = $('#text'), draft = C.data && C.data.draft;
+  if (!draft) return;
+  C.replace = draft;
+  ta.value = ta.value ? `${draft}\n${ta.value}` : draft;
+  autosize(); renderClaude(); ta.focus();
+});
+
+// Why there's nothing to read, with a button that helps: [text, label, action].
+function claudeTrouble(status) {
+  const open = ['Open Claude', async (b) => {
+    b.disabled = true;
+    try { await api('/api/claude/open', {}); } catch (e) { toast(e.message); }
+    claudeSoon(8000);
+  }];
+  return {
+    locked: ['Your Mac is locked, and macOS hides app windows until you unlock it.\n\nTo stop it locking while you\'re away, turn on Keep Display Awake in the MacRemote menu on the Mac.\n\nTerminals still work while it\'s locked.', 'Show terminals', () => goHome('terms')],
+    notRunning: ['Claude isn\'t open on your Mac.', ...open], noWindow: ['Claude is running, but its window is closed.', ...open],
+    notInstalled: ['The Claude app isn\'t installed on your Mac.', 'Show apps', () => goHome('apps')], loading: ['Waiting for Claude\'s window…'],
+  }[status] || ['Connecting…'];
+}
+function renderClaudeNotice(d) {
+  C.nodes.clear();
+  const box = C.error ? emptyEl(C.error) : emptyEl(...claudeTrouble(d && d.status));
+  box.classList.add('notice'); $('#claude').replaceChildren(box);
+}
+
+// Claude only keeps the messages near its own scroll position loaded. Keep the ones already seen here, so they don't
+// vanish from the phone when the Mac moves on. Messages have ids of their own, which also tell conversations apart.
+function claudeLog(now) {
+  const lasting = (m) => m.id.startsWith('msg_'), old = C.log;
+  const known = new Map(old.map((m, i) => [m.id, i]));
+  if (!now.some((m) => lasting(m) && known.has(m.id))) return { log: now, same: false };
+  const out = [], put = new Set(now.map((m) => m.id));
+  const keep = (from, to) => { for (const m of old.slice(from, to)) if (lasting(m) && !put.has(m.id)) out.push(m); };
+  const first = now.find((m) => lasting(m) && known.has(m.id));
+  keep(0, known.get(first.id));
+  let prev = -1;
+  for (let i = 0; i < now.length; i++) {
+    const m = now[i];
+    if (m.r !== 'gap') { out.push(m); if (known.has(m.id)) prev = known.get(m.id); continue; }
+    // Fill the gap with what was here before, if both sides of it are known. At the end, everything after it.
+    const next = now.slice(i + 1).find((x) => lasting(x) && known.has(x.id));
+    const before = out.length;
+    if (prev >= 0 && (next || i === now.length - 1)) keep(prev + 1, next ? known.get(next.id) : old.length);
+    if (out.length === before) out.push(m);
+  }
+  return { log: out.slice(-400), same: true };
+}
+
+function renderClaudeMessages(d) {
+  if (d.prompt && d.prompt.dialog && !d.messages.length && C.nodes.size && C.log.length) return; // hidden behind the dialog: keep it
+  const view = $('#claude'), merged = claudeLog(d.messages);
+  C.log = merged.log;
+  if (!merged.same || !C.nodes.size) { C.nodes.clear(); view.replaceChildren(); C.stick = true; }
+  const items = C.log.map((m) => ({ id: m.id, json: JSON.stringify(m), make: () => claudeMessage(m) }));
+  const last = d.messages[d.messages.length - 1];
+  if (d.older) items.unshift({ id: 'older', json: '', make: () => moreButton('Show earlier messages', 'start') });
+  if (last && last.r === 'gap') items.push({ id: 'newer', json: '', make: () => moreButton('Show the latest messages', 'end') });
+  if (!d.messages.length) items.push({ id: 'none', json: d.canType ? '1' : '0', make: () => el('div', 'empty notice', d.canType ? 'Nothing here yet. Write the first message below.' : 'No conversation is open. Go back to pick one.') });
+  if (d.busy && !d.prompt) items.push({ id: 'working', json: '', make: () => { const n = el('div', 'working'); n.append(statusIcon('run'), 'Claude is working'); return n; } });
+  // Keep the reader's place when messages change above it.
+  const top = view.getBoundingClientRect().top;
+  const anchor = C.stick ? null : [...view.children].find((n) => n.classList.contains('msg') && n.getBoundingClientRect().bottom > top);
+  const before = anchor ? anchor.getBoundingClientRect().top : 0;
+  const seen = new Set();
+  let at = view.firstChild;
+  for (const it of items) {
+    let cur = C.nodes.get(it.id);
+    if (!cur || cur.json !== it.json) {
+      const node = it.make();
+      if (cur) { if (at === cur.node) at = node; cur.node.replaceWith(node); }
+      cur = { json: it.json, node }; C.nodes.set(it.id, cur);
+    }
+    seen.add(it.id);
+    if (cur.node === at) at = at.nextSibling; else view.insertBefore(cur.node, at);
+  }
+  for (const [id, cur] of C.nodes) if (!seen.has(id)) { cur.node.remove(); C.nodes.delete(id); }
+  if (C.stick) claudeToEnd();
+  else if (anchor && anchor.isConnected) view.scrollTop += anchor.getBoundingClientRect().top - before;
+}
+
+function moreButton(label, to) {
+  const b = el('button', 'more', label); b.type = 'button';
+  b.addEventListener('click', async () => {
+    b.classList.add('waiting');
+    try { await api('/api/claude/scroll', { to }); if (to === 'end') C.stick = true; } catch (e) { toast(e.message); }
+    b.classList.remove('waiting'); claudeSoon();
+  });
+  return b;
+}
+
+function claudeMessage(m) {
+  if (m.r === 'gap') return el('div', 'gap', '· · ·');
+  const n = el('div', `msg ${m.r} blocks`), only = m.b.every((b) => b.t === 'tool');
+  if (m.r === 'user') { const who = el('div', 'who'); who.append(el('i'), 'You'); n.append(who); }
+  else if (only) n.classList.add('acted');
+  claudeBlocks(n, m.b, '');
+  return n;
+}
+
+function claudeRuns(parent, runs) {
+  for (const r of runs || []) {
+    if (r.u && /^https?:/.test(r.u)) {
+      const a = el('a', null, r.x); a.href = r.u; a.target = '_blank'; a.rel = 'noopener noreferrer'; parent.append(a);
+    } else {
+      const tag = { b: 'strong', i: 'em', c: 'code', d: 'del' }[r.s];
+      // spaces around a word in a code box belong outside the box
+      const [, before, text, after] = r.s === 'c' ? r.x.match(/^(\s*)([\s\S]*?)(\s*)$/) : ['', '', r.x, ''];
+      parent.append(before, tag ? el(tag, null, text) : text, after);
+    }
+  }
+  return parent;
+}
+
+// Signs for what a line of activity did.
+const ACT_ICONS = {
+  term: '<path d="M3 4.2l3.6 3.4L3 11M8.4 11.6H13"/>', edit: '<path d="M3 13l.7-2.9 6.9-6.9a1.5 1.5 0 0 1 2.2 2.2L5.9 12.3z"/>',
+  look: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3 3"/>', web: '<circle cx="8" cy="8" r="5.6"/><path d="M2.4 8h11.2M8 2.4c3 3.2 3 8 0 11.2M8 2.4c-3 3.2-3 8 0 11.2"/>',
+  clip: '<path d="M12.6 7.4l-4.9 4.9a2.9 2.9 0 0 1-4.1-4.1l5.3-5.3a1.9 1.9 0 0 1 2.7 2.7l-5.2 5.2a.9.9 0 0 1-1.3-1.3l4.5-4.5"/>',
+  plan: '<path d="M5.5 4.5h7.5M5.5 8h7.5M5.5 11.5H13M2.8 4.5h.1M2.8 8h.1M2.8 11.5h.1"/>', dot: '<circle cx="8" cy="8" r="2" fill="currentColor"/>',
+};
+function actKind(label, counted) {
+  return /^(ran|running)\b/i.test(label) ? 'term' : counted || /^(edit|chang|creat|wrote|updat|delet)/i.test(label) ? 'edit'
+    : /^(read|search|look|found|view|list|explor)/i.test(label) ? 'look' : /^attached/i.test(label) ? 'clip'
+    : /browser|web|page|fetch|url|https?:/i.test(label) ? 'web' : 'dot';
+}
+// "index.html" with "261 added, 157 removed" becomes "index.html +261 −157".
+function toolEl(label, extra = '', kind) {
+  const all = extra ? `${label} ${extra}` : label, add = all.match(/([\d,]+) added/), del = all.match(/([\d,]+) removed/);
+  const n = el('button', 'tool'); n.type = 'button';
+  n.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACT_ICONS[kind || actKind(label, add || del)]}</svg>`;
+  const words = el('span', null, add || del ? all.replace(/,?\s*\(?[\d,]+ (added|removed)\)?/g, '').trim() : extra ? `${label} (${extra})` : label);
+  if (add) words.append(el('span', 'add', '+' + add[1]));
+  if (del) words.append(el('span', 'del', '−' + del[1]));
+  n.append(words); n.setAttribute('aria-label', all);
+  return n;
+}
+
+// How an answer should look, from its words. 'main' is the plain yes, 'broad' a yes that reaches past this once.
+function answerKind(label) {
+  if (/^(delete|remove|discard|erase|reset|overwrite|uninstall|force|quit)\b/i.test(label)) return 'danger';
+  if (!/^(always|allow|yes|approve|accept|submit|send|continue|confirm|ok|okay|next|start|run|create|save|proceed)\b/i.test(label)) return '';
+  return /\b(always|all|every|everything|session|project|auto|automatically|bypass)\b|don.t ask|without asking/i.test(label) ? 'broad' : 'main';
+}
+// The last row of a prompt: fill the first plain yes (never next to one that deletes), and put the broad ones after the rest.
+function rankAnswers(acts) {
+  const all = [...acts.children].map((n) => ({ n, kind: answerKind(n.textContent) }));
+  const main = all.some((a) => a.kind === 'danger') ? null : all.find((a) => a.kind === 'main');
+  for (const a of all) if (a.kind === 'danger' || a.kind === 'broad') a.n.classList.add(a.kind);
+  if (main) main.n.classList.add('main');
+  for (const a of all) if (a.kind === 'broad') acts.append(a.n);
+}
+
+function claudeBlocks(parent, blocks, ctx) {
+  let acts = null;
+  for (const b of blocks || []) {
+    if (b.t === 'btn') {
+      if (!acts) { acts = el('div', 'acts'); parent.append(acts); }
+      const n = el('button', 'act', b.l); n.type = 'button';
+      n.addEventListener('click', () => claudePress(b.k, b.v, n, ctx));
+      acts.append(n);
+      continue;
+    }
+    acts = null;
+    if (b.t === 'p') { const p = claudeRuns(el('div'), b.r); p.style.whiteSpace = 'pre-wrap'; parent.append(p); }
+    else if (b.t === 'h') parent.append(claudeRuns(el(b.n <= 2 ? 'h3' : 'h4'), b.r));
+    else if (b.t === 'code') parent.append(edgeFade(el('pre', null, b.x.replace(/\n$/, ''))));
+    else if (b.t === 'list') {
+      const list = el('div');
+      for (const it of b.items) {
+        const li = el('div', 'li'), body = el('div', 'blocks');
+        claudeBlocks(body, it.b, ctx); li.append(el('span', 'm', it.m), body); list.append(li);
+      }
+      parent.append(list);
+    } else if (b.t === 'table') {
+      const wrap = el('div', 'tbl'), table = el('table');
+      for (const row of b.rows) { const tr = el('tr'); for (const cell of row) tr.append(claudeRuns(el('td'), cell)); table.append(tr); }
+      wrap.append(table); parent.append(edgeFade(wrap));
+    } else if (b.t === 'todo') {
+      const list = el('div');
+      for (const it of b.items) {
+        const row = el('div', 'todo' + (it.s === 'done' ? ' done' : it.s === 'in progress' ? ' now' : ''));
+        row.append(statusIcon(TODO_LOOK[it.s] || 'idle'), el('span', null, it.x)); list.append(row);
+      }
+      parent.append(list);
+    } else if (b.t === 'tool') {
+      const n = toolEl(b.l, b.x);
+      n.addEventListener('click', () => claudePress(b.k, b.v, n));
+      parent.append(n);
+    } else if (b.t === 'choice') {
+      const n = el('button', 'choice' + (b.on ? ' on' : ''), b.l); n.type = 'button';
+      n.setAttribute('aria-pressed', b.on ? 'true' : 'false');
+      n.addEventListener('click', () => claudePress(b.k, b.v, n, ctx));
+      parent.append(n);
+    } else if (b.t === 'img' && b.x) parent.append(el('div', 'gap', `Picture: ${b.x}`));
+  }
+}
+
+function promptMore() { const b = $('#cprompt'); b.classList.toggle('below', b.scrollHeight - b.clientHeight - b.scrollTop > 4); }
+$('#cprompt').addEventListener('scroll', promptMore, { passive: true });
+new ResizeObserver(promptMore).observe($('#cprompt'));
+function renderClaudePrompt(p, plan) {
+  const box = $('#cprompt'), sig = p ? JSON.stringify([p, !!plan]) : '';
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig; box.replaceChildren(); box.scrollTop = 0;
+    if (p && plan) { const n = toolEl('Read the plan', '', 'plan'); n.addEventListener('click', showClaudePlan); box.append(n); }
+    if (p) { claudeBlocks(box, p.b, p.ctx); box.querySelectorAll('.acts').forEach(rankAnswers); if (C.stick) requestAnimationFrame(claudeToEnd); }
+  }
+  box.hidden = !p;
+  promptMore();
+}
+
+// Model, folder, branch and the plan: under ⋯, at the top of Settings.
+// Model, folder, branch and the plan: under ⋯.
+function claudeOptions() {
+  const d = C.data, out = [];
+  if (state.kind !== 'claude' || !d || d.status !== 'ok') return out;
+  const row = (label, value, onClick) => {
+    const n = el('button', 'menu-row'); n.type = 'button'; n.append(el('span', 'k', label)); if (value) n.append(el('span', 'v', value));
+    n.addEventListener('click', () => onClick(n)); out.push(n);
+  };
+  if (d.plan) row('Read the plan', '', showClaudePlan);
+  for (const b of d.bar || []) {
+    const [k, ...v] = b.l.split(': ');
+    row(k, v.join(': '), async (n) => { if (await claudePress(b.k, b.l, n)) hideSheets(); });
+  }
+  if (out.length) out.unshift(el('div', 'card-title', 'This conversation'));
+  return out;
+}
+function showClaudePlan() {
+  const t = $('#cplanText'); t.replaceChildren(); claudeBlocks(t, C.data.plan, ''); showSheet('#cplan');
+}
+
+const TICK = '<svg class="tick" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.3 3.3L14 6"/></svg>';
+// A menu opened in Claude's window (model, folder…) becomes a sheet here.
+function renderClaudeMenu(items) {
+  const sheet = $('#cmenu');
+  if (!items || !items.length) { if (C.menuOpen) { C.menuOpen = false; sheet.hidden = true; syncLayers(); } return; }
+  const sig = JSON.stringify(items);
+  if (C.menuOpen && sheet.dataset.sig === sig) return;
+  sheet.dataset.sig = sig;
+  const list = $('#cmenuList'); list.replaceChildren();
+  for (const it of items) {
+    const n = el('button', 'menu-row'); n.type = 'button'; n.disabled = !!it.off; n.append(el('span', null, it.l));
+    if (it.on) { n.setAttribute('aria-current', 'true'); n.insertAdjacentHTML('beforeend', TICK); }
+    n.addEventListener('click', () => claudePress(it.k, it.l, n));
+    list.append(n);
+  }
+  if (!C.menuOpen) { C.menuOpen = true; showSheet('#cmenu'); }
+}
+$('#cmenu').addEventListener('click', (e) => {
+  if (e.target !== $('#cmenu') && !e.target.hasAttribute('data-close')) return;
+  C.menuOpen = false;
+  api('/api/claude/closemenu', {}).catch((err) => toast(err.message)).finally(() => { C.v = ''; claudeSoon(); });
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) store.set('seen', Date.now());
+  else if (state.page === 'home') homeLoad();
+  else if (state.kind === 'claude') claudePoll();
+});
+window.addEventListener('pagehide', () => store.set('seen', Date.now()));
 
 // ---------- start ----------
 document.addEventListener('visibilitychange', () => {
@@ -1545,16 +2343,21 @@ applySettings();
 updateComposer();
 renderMode();
 fit();
-if (state.kind === 'term' && !state.termId) { state.kind = 'app'; store.set('kind', 'app'); }
+if (state.kind === 'term' && (!state.termId || state.page === 'home')) { state.kind = 'app'; store.set('kind', 'app'); }
 setTermInput(state.settings.termInput);
+// After a break, open to the list of sessions (unless Settings says otherwise); a quick reload stays where you were.
+if (state.settings.start === 'claude' && Date.now() - store.get('seen', 0) > 600000) { state.page = 'home'; state.tab = 'claude'; }
+if (state.page === 'detail' && state.kind === 'app' && !state.target) state.page = 'home';
+function start() {
+  if (state.page === 'home') openTab();
+  else if (state.kind === 'term') { enterTermMode(); resumeTerminal(); }
+  else if (state.kind === 'claude') enterClaude();
+  else { showDetail(); kick(); }
+}
+paintPage();
 renderTarget();
 if (!state.key) showLogin('');
-else {
-  pollStatus();
-  if (state.kind === 'term') { enterTermMode(); resumeTerminal(); }
-  else if (state.target) kick();
-  else openPicker();
-}
+else { pollStatus(); start(); }
 })();
 </script>
 </body>

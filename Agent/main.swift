@@ -13,7 +13,7 @@ import Darwin
 import Foundation
 import Security
 
-let version = "1.1.0"
+let version = "1.2.0"
 let helperPath = "/Applications/MacRemote.app/Contents/Helpers/macremote"
 let supportDir = NSHomeDirectory() + "/Library/Application Support/MacRemote"
 let socketPath = supportDir + "/terminals.sock"
